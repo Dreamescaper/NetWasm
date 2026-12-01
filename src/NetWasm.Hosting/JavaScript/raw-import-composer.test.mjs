@@ -177,3 +177,27 @@ test("rejects malformed physical providers and unavailable physical members", ()
     }), /provider|import|function/);
   }
 });
+
+test("binds a missing interface's resource helpers to failing functions, and nothing else of it", () => {
+  // A page has no wasi:sockets: a module that drops sockets' resources and streams, but calls none of its
+  // functions, still instantiates; a helper call is the host's failure.
+  const helpers = commandPlan([
+    functionImport("wasi:sockets/types@0.3.2", "[stream-drop-readable-0][method]tcp-socket.receive"),
+    functionImport("wasi:sockets/types@0.3.2", "[future-drop-readable-1][method]tcp-socket.send"),
+    functionImport("cm32p2|wasi:sockets/types@0.3", "tcp-socket_drop"),
+  ]);
+  const imports = compose({ inventory: importInventory(helpers) });
+  for (const [module, name] of [
+    ["wasi:sockets/types@0.3.2", "[stream-drop-readable-0][method]tcp-socket.receive"],
+    ["cm32p2|wasi:sockets/types@0.3", "tcp-socket_drop"],
+  ]) {
+    assert.throws(() => imports[module][name](), /the host provides no 'wasi:sockets\/types@0\.3\.2'|cm32p2/);
+  }
+
+  const call = commandPlan([
+    functionImport("wasi:sockets/types@0.3.2", "[stream-drop-readable-0][method]tcp-socket.receive"),
+    functionImport("wasi:sockets/types@0.3.2", "[method]tcp-socket.connect"),
+  ]);
+  assert.throws(() => compose({ inventory: importInventory(call) }),
+    /raw import provider 'wasi:sockets\/types@0\.3\.2' is unavailable/);
+});

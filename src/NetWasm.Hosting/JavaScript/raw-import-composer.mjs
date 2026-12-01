@@ -36,9 +36,19 @@ export function composeRawImports(request = {}) {
     let value = canonical.get(identity);
     if (value === undefined) {
       const source = readDataProperty(physicalProviders, descriptor.module, "raw import provider");
-      if (source === null || typeof source !== "object") {
+      if ((source === null || typeof source !== "object") && onlyResourceHelpers(inventory, descriptor.module)) {
+        // A host without the interface, as a page without wasi:sockets: the module imports only the helpers that
+        // drop or move the interface's resources and streams, which run only on a resource the interface's own
+        // functions made. No such resource exists, so a call is the host's failure.
+        value = () => {
+          throw new TypeError(`the host provides no '${descriptor.module}'`);
+        };
+      } else if (source === null || typeof source !== "object") {
         throw new TypeError(`raw import provider '${descriptor.module}' is unavailable`);
       }
+    }
+    if (value === undefined) {
+      const source = readDataProperty(physicalProviders, descriptor.module, "raw import provider");
       value = readDataProperty(source, descriptor.name, "raw import member");
       if (value === undefined) {
         throw new TypeError(`raw import '${descriptor.module}.${descriptor.name}' is unavailable`);
@@ -53,6 +63,15 @@ export function composeRawImports(request = {}) {
   }
   for (const module of Object.values(projection)) Object.freeze(module);
   return Object.freeze(projection);
+}
+
+// Whether every import from the module drops a resource or drops or moves a stream or future of the interface:
+// "[stream-drop-readable-0][method]tcp-socket.receive", "tcp-socket_drop".
+function onlyResourceHelpers(inventory, module) {
+  return inventory.imports.every(descriptor => descriptor.module !== module ||
+    descriptor.kind === "function" &&
+      (/^\[(stream|future)-[a-z-]+-\d+\]/.test(descriptor.name) || /^\[resource-drop\]/.test(descriptor.name) ||
+        /^[a-z0-9-]+_drop$/.test(descriptor.name)));
 }
 
 function validateInventory(inventory) {

@@ -20,7 +20,8 @@ internal sealed class MemberReachabilityExpander(
     IMemberDescriptorPlanner memberDescriptors,
     IMemberExecutionPlanner memberExecutions,
     IDispatchTargetResolver dispatchTargets,
-    IDispatchTargetBodyClassifier dispatchTargetBodies) : IMemberReachabilityExpander
+    IDispatchTargetBodyClassifier dispatchTargetBodies,
+    DynamicallyAccessedMemberRoots accessedMembers) : IMemberReachabilityExpander
 {
     private readonly IMemberDescriptorPlanner _memberDescriptors = memberDescriptors ??
         throw new ArgumentNullException(nameof(memberDescriptors));
@@ -34,6 +35,13 @@ internal sealed class MemberReachabilityExpander(
     public void Expand(ReachabilitySession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        foreach (var method in session.State.MethodInstances.Values)
+        {
+            foreach (var accessor in accessedMembers.Read(method))
+            {
+                session.AddMethodDescriptor(accessor);
+            }
+        }
         var memberDescriptorPlan = _memberDescriptors.Build(
             new MemberDescriptorPlanningRequest(
                 session.State.MethodDescriptors.ToImmutable(),

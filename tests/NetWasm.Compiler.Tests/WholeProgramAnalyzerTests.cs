@@ -94,6 +94,94 @@ public sealed class WholeProgramAnalyzerTests
     }
 
     [Fact]
+    public void ReachableDynamicDependencyRetainsPropertiesWithoutAnAccessorReference()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("PropertyDependency", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace PropertyDependency;
+
+            public sealed class Component
+            {
+                public int Count { get; set; }
+                private int Hidden { get; set; }
+            }
+
+            public sealed class UnusedComponent
+            {
+                public int Value { get; set; }
+            }
+
+            public static class EntryPoint
+            {
+                [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(Component))]
+                public static int Run(int input) => input;
+
+                [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(UnusedComponent))]
+                public static void Unreachable() { }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "PropertyDependency.EntryPoint", "Run");
+        var property = Assert.Single(program.PropertyDescriptors.Values);
+        Assert.Equal("Count", property.Definition.Name);
+        Assert.NotNull(property.Getter);
+        Assert.NotNull(property.Setter);
+    }
+
+    [Fact]
+    public void AnnotatedGenericParameterRetainsTheTypeArgumentsProperties()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("AccessedMembers", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace AccessedMembers;
+
+            public class ComponentBase
+            {
+                protected int Inherited { get; set; }
+            }
+
+            public sealed class Child : ComponentBase
+            {
+                public int Count { get; set; }
+                private string? Hidden { get; set; }
+            }
+
+            public sealed class Other
+            {
+                public int Value { get; set; }
+            }
+
+            public static class Builder
+            {
+                public static int Open<[DynamicallyAccessedMembers(
+                    DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties)] T>() =>
+                    typeof(T).GetHashCode();
+
+                public static int Plain<T>() => typeof(T).GetHashCode();
+            }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    return input + Builder.Open<Child>() + Builder.Plain<Other>();
+                }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "AccessedMembers.EntryPoint", "Run");
+        Assert.Equal(["Count", "Hidden", "Inherited"],
+            program.PropertyDescriptors.Values.Select(property => property.Definition.Name).Order());
+        Assert.All(program.PropertyDescriptors.Values, property =>
+        {
+            Assert.NotNull(property.Getter);
+            Assert.NotNull(property.Setter);
+        });
+    }
+
+    [Fact]
     public void ExpressionMethodExecutionRetainsBodiesAndStaticInitializationOnlyWhenDemanded()
     {
         using var assets = TestAssets.Create();

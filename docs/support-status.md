@@ -291,10 +291,11 @@ properties with assignable reference values or an exact boxed value. Custom
 binders and argument conversions are outside this contract.
 
 The trimming annotations .NET uses for trimmed and Native AOT applications
-also name properties to keep, with both accessors:
+also name properties (with both accessors), constructors and methods to keep:
 `[DynamicallyAccessedMembers]` on a generic parameter of a reachable method or
 of its declaring type keeps the requested public or nonpublic properties of
-each closed type argument and of its base types
+each closed type argument and of its base types, and the requested
+constructors of the type itself
 (`OpenComponent<[DynamicallyAccessedMembers(All)] TComponent>` keeps each
 component's properties), and a reachable method's
 `[DynamicDependency(DynamicallyAccessedMemberTypes, Type)]` keeps them for the
@@ -311,9 +312,23 @@ trimmed application. A found property's own custom attributes answer
 `CustomAttributeExtensions` and `Attribute` overloads, filtered or not; each
 query constructs new instances. A property inherits no attribute from one it
 overrides. A query on a property with an attribute that cannot be constructed
-at compile time throws `PlatformNotSupportedException`. `GetBaseDefinition` on
-an accessor is unavailable, so code that compares an overriding property with
-the one it overrides does not run.
+at compile time throws `PlatformNotSupportedException`.
+
+`Type.GetConstructors`, `GetConstructor`, `GetMethods` and `GetMethod` find
+the kept constructors and methods the same way; a generic method definition is
+not kept. A kept method's or constructor's own attributes, and its parameters'
+names, positions, flags, constant defaults and attributes, answer as they do
+on .NET. `ConstructorInfo.Invoke`, `MethodInfo.Invoke`, `ConstructorInvoker`
+and `MethodInvoker` call a kept member when the program uses member
+invocation: `null` for a value-type parameter is its default, `Type.Missing`
+an optional parameter's, and the member's own exception is wrapped in
+`TargetInvocationException` unless `DoNotWrapExceptions` asks otherwise.
+By-reference and pointer parameters and custom binders are outside this
+contract. The descriptor records no override relationship:
+`GetBaseDefinition` returns the method itself, and `GetMethods` finds both an
+override and the method it overrides. This is the reflection Microsoft's
+dependency injection, `ActivatorUtilities` and JavaScript interop's
+`[JSInvokable]` dispatch run.
 
 `Delegate.DynamicInvoke` works on a
 value of its own delegate type (`Func<int, int> f; f.DynamicInvoke(1)`). On a

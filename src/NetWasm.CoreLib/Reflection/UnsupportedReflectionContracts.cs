@@ -102,13 +102,16 @@ public abstract partial class MethodBase : MemberInfo
     private static PlatformNotSupportedException UnsupportedMetadata() => new(
         "Runtime method metadata is unavailable because its compiler descriptor was not deployed.");
 
-    internal static unsafe ParameterInfo[] CreateParameters(nint typeIds, int count)
+    internal static unsafe ParameterInfo[] CreateParameters(MethodBase member, nint typeIds, int count)
     {
         var parameters = new ParameterInfo[count];
         var ids = (int*)typeIds;
+        // A kept method's parameter metadata (RuntimeTypeMembers), when the program reads it.
+        var records = count == 0 ? null : RuntimeTypeMembers.DeclaredParameters(member);
         for (var index = 0; index < count; index++)
         {
-            parameters[index] = new RuntimeParameterInfo(ids[index]);
+            parameters[index] = new RuntimeParameterInfo(ids[index], member, index,
+                records is not null && index < records.Length ? records[index] : null);
         }
         return parameters;
     }
@@ -251,8 +254,26 @@ internal sealed class RuntimeMethodInfo : MethodInfo
 
     internal bool IsPrivateMember => (Flags & RuntimeMemberFlags.Private) != 0;
 
+    public override MethodAttributes Attributes =>
+        (IsStatic ? MethodAttributes.Static : 0) |
+        (IsPublic ? MethodAttributes.Public : IsPrivateMember ? MethodAttributes.Private : MethodAttributes.Family) |
+        (Property is not null ? MethodAttributes.SpecialName : 0);
+
     public override ParameterInfo[] GetParameters() =>
-        CreateParameters(ParameterTypeIds, ParameterCount);
+        CreateParameters(this, ParameterTypeIds, ParameterCount);
+
+    public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters,
+        Globalization.CultureInfo? culture) => RuntimeTypeMembers.Invoke(this, obj, parameters, invokeAttr, binder);
+
+    public override object[] GetCustomAttributes(bool inherit) => RuntimeTypeMembers.GetAttributes(this);
+
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType);
+
+    public override bool IsDefined(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType).Length != 0;
+
+    public override MethodInfo GetBaseDefinition() => this;
 
     public override Type ReturnType => Type.GetTypeFromSemanticId(ReturnTypeId);
 
@@ -297,8 +318,31 @@ internal sealed class RuntimeConstructorInfo : ConstructorInfo
 
     public override bool IsPublic => (Flags & RuntimeMemberFlags.Public) != 0;
 
+    internal bool IsPrivateMember => (Flags & RuntimeMemberFlags.Private) != 0;
+
+    public override MethodAttributes Attributes =>
+        (IsStatic ? MethodAttributes.Static : 0) |
+        (IsPublic ? MethodAttributes.Public : IsPrivateMember ? MethodAttributes.Private : MethodAttributes.Family) |
+        MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+
     public override ParameterInfo[] GetParameters() =>
-        CreateParameters(ParameterTypeIds, ParameterCount);
+        CreateParameters(this, ParameterTypeIds, ParameterCount);
+
+    public override object Invoke(BindingFlags invokeAttr, Binder? binder, object?[]? parameters,
+        Globalization.CultureInfo? culture) => RuntimeTypeMembers.Invoke(this, null, parameters, invokeAttr, binder)!;
+
+    public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters,
+        Globalization.CultureInfo? culture) => obj is null
+            ? RuntimeTypeMembers.Invoke(this, null, parameters, invokeAttr, binder)
+            : throw new PlatformNotSupportedException("Running a constructor on an existing object is unavailable on NetWasm.");
+
+    public override object[] GetCustomAttributes(bool inherit) => RuntimeTypeMembers.GetAttributes(this);
+
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType);
+
+    public override bool IsDefined(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType).Length != 0;
 
     internal override bool IsExpressionExecutable =>
         (Flags & RuntimeMemberFlags.ExpressionExecutable) != 0;
@@ -370,17 +414,11 @@ internal sealed class RuntimePropertyInfo : PropertyInfo
     // The property's own attributes (RuntimeTypeMembers); a property inherits none from one it overrides here.
     public override object[] GetCustomAttributes(bool inherit) => RuntimeTypeMembers.GetAttributes(this);
 
-    public override object[] GetCustomAttributes(Type attributeType, bool inherit)
-    {
-        ArgumentNullException.ThrowIfNull(attributeType);
-        return RuntimeTypeMembers.GetMany(this, attributeType);
-    }
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType);
 
-    public override bool IsDefined(Type attributeType, bool inherit)
-    {
-        ArgumentNullException.ThrowIfNull(attributeType);
-        return RuntimeTypeMembers.IsDefined(this, attributeType);
-    }
+    public override bool IsDefined(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(RuntimeTypeMembers.GetAttributes(this), attributeType).Length != 0;
 
     public override MethodInfo[] GetAccessors(bool nonPublic)
     {
@@ -447,27 +485,36 @@ internal sealed class RuntimePropertyInfo : PropertyInfo
         "The compiler-generated member descriptor is missing its demanded name.");
 }
 
-internal sealed class RuntimeParameterInfo(int parameterTypeId) : ParameterInfo
+// A parameter of a method descriptor: its type always; its name, flags and default where the program keeps the
+// method's parameter metadata (RuntimeTypeMembers.DeclaredParameters), and its own attributes.
+internal sealed class RuntimeParameterInfo(int parameterTypeId, MethodBase? member = null, int position = -1,
+    RuntimeParameterRecord? record = null) : ParameterInfo
 {
     internal int ParameterTypeId = parameterTypeId;
 
     public override Type ParameterType => Type.GetTypeFromSemanticId(ParameterTypeId);
-    public override ParameterAttributes Attributes => throw MissingMetadata();
-    public override MemberInfo Member => throw MissingMetadata();
-    public override string? Name => throw MissingMetadata();
-    public override int Position => throw MissingMetadata();
+    public override ParameterAttributes Attributes => (ParameterAttributes)(record ?? throw MissingMetadata()).Attributes;
+    public override MemberInfo Member => member ?? throw MissingMetadata();
+    public override string? Name => (record ?? throw MissingMetadata()).Name;
+    public override int Position => member is not null ? position : throw MissingMetadata();
+    public override bool HasDefaultValue => (record ?? throw MissingMetadata()).HasDefault;
+    // As .NET reads a parameter without a default: Missing for an optional one, DBNull otherwise.
+    public override object? DefaultValue => (record ?? throw MissingMetadata()) switch
+    {
+        { HasDefault: true } known => known.DefaultValue,
+        _ when IsOptional => Missing.Value,
+        _ => DBNull.Value,
+    };
+    public override object? RawDefaultValue => DefaultValue;
     public override int MetadataToken => throw MissingMetadata();
-    public override bool IsDefined(Type attributeType, bool inherit)
-    {
-        ArgumentNullException.ThrowIfNull(attributeType);
-        throw MissingMetadata();
-    }
-    public override object[] GetCustomAttributes(bool inherit) => throw MissingMetadata();
-    public override object[] GetCustomAttributes(Type attributeType, bool inherit)
-    {
-        ArgumentNullException.ThrowIfNull(attributeType);
-        throw MissingMetadata();
-    }
+    public override bool IsDefined(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(Own(), attributeType).Length != 0;
+    public override object[] GetCustomAttributes(bool inherit) => Own();
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
+        RuntimeTypeMembers.Select(Own(), attributeType);
+    internal Attribute[] Own() => member is not null
+        ? RuntimeTypeMembers.GetAttributes(member, position)
+        : throw MissingMetadata();
     public override Type[] GetOptionalCustomModifiers() => throw MissingMetadata();
     public override Type[] GetRequiredCustomModifiers() => throw MissingMetadata();
 

@@ -366,7 +366,7 @@ internal sealed class WholeProgramAnalyzerFactory(
                         typeDefinitions),
                     dispatchTargetResolver,
                     new DispatchTargetBodyClassifier(intrinsics),
-                    new DynamicallyAccessedMemberRoots(metadata, typeDefinitions, methodInstances, baseTypes,
+                    new DynamicallyAccessedMemberRoots(metadata, typeDefinitions, methodInstances, baseTypes, methodRepository,
                         new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities),
                         new CustomAttributeValueDecoderFactory().Create(metadata, typeDefinitions, typeIdentities,
                             methodInstances, typeFinder.FindType("System.Type").Key))),

@@ -18,7 +18,7 @@ internal sealed class AttributeQueryServices(
     // Finds the queries the settled program leaves to their run-time paths (NW1019).
     public IUnplannedAttributeQueryFinder UnplannedQueries { get; } = unplannedQueries;
     // Builds the custom attributes of the properties Type.GetProperties finds; null without System.Attribute.
-    public PropertyAttributeConstructions? PropertyAttributes { get; init; }
+    public MemberAttributeConstructions? PropertyAttributes { get; init; }
 }
 
 internal interface IAttributeQueryMethodSpecializerFactory

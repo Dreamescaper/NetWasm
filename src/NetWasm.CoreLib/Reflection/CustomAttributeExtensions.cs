@@ -17,8 +17,8 @@ public static partial class CustomAttributeExtensions
     public static Attribute? GetCustomAttribute(
         this MemberInfo element,
         Type attributeType,
-        bool inherit) => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.GetOne(property, AttributeFilter(attributeType))
+        bool inherit) => RuntimeTypeMembers.MemberAttributes(element) is { } own
+            ? RuntimeTypeMembers.Single(RuntimeTypeMembers.Select(own, AttributeFilter(attributeType)))
             : RuntimeCustomAttributes.GetOne(
                 TypeTarget(element),
                 AttributeFilter(attributeType),
@@ -28,8 +28,8 @@ public static partial class CustomAttributeExtensions
         where T : Attribute => GetCustomAttribute<T>(element, inherit: true);
 
     public static T? GetCustomAttribute<T>(this MemberInfo element, bool inherit)
-        where T : Attribute => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.GetOne<T>(property)
+        where T : Attribute => RuntimeTypeMembers.MemberAttributes(element) is { } own
+            ? RuntimeTypeMembers.Single(RuntimeTypeMembers.Select<T>(own))
             : RuntimeCustomAttributes.GetOne<T>(
                 TypeTarget(element),
                 inherit);
@@ -39,9 +39,7 @@ public static partial class CustomAttributeExtensions
 
     public static IEnumerable<Attribute> GetCustomAttributes(
         this MemberInfo element,
-        bool inherit) => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.GetAttributes(property)
-            : throw UnsupportedUnfiltered();
+        bool inherit) => RuntimeTypeMembers.MemberAttributes(element) ?? throw UnsupportedUnfiltered();
 
     public static IEnumerable<Attribute> GetCustomAttributes(
         this MemberInfo element,
@@ -61,8 +59,8 @@ public static partial class CustomAttributeExtensions
     public static IEnumerable<T> GetCustomAttributes<T>(
         this MemberInfo element,
         bool inherit)
-        where T : Attribute => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.GetMany<T>(property)
+        where T : Attribute => RuntimeTypeMembers.MemberAttributes(element) is { } own
+            ? RuntimeTypeMembers.Select<T>(own)
             : RuntimeCustomAttributes.GetMany<T>(
                 TypeTarget(element),
                 inherit);
@@ -73,8 +71,8 @@ public static partial class CustomAttributeExtensions
     public static bool IsDefined(
         this MemberInfo element,
         Type attributeType,
-        bool inherit) => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.IsDefined(property, AttributeFilter(attributeType))
+        bool inherit) => RuntimeTypeMembers.MemberAttributes(element) is { } own
+            ? RuntimeTypeMembers.Select(own, AttributeFilter(attributeType)).Length != 0
             : RuntimeCustomAttributes.IsDefined(
                 TypeTarget(element),
                 AttributeFilter(attributeType),
@@ -83,8 +81,8 @@ public static partial class CustomAttributeExtensions
     internal static Attribute[] GetCustomAttributesArray(
         MemberInfo element,
         Type attributeType,
-        bool inherit) => element is RuntimePropertyInfo property
-            ? RuntimeTypeMembers.GetMany(property, AttributeFilter(attributeType))
+        bool inherit) => RuntimeTypeMembers.MemberAttributes(element) is { } own
+            ? RuntimeTypeMembers.Select(own, AttributeFilter(attributeType))
             : RuntimeCustomAttributes.GetMany(
                 TypeTarget(element),
                 AttributeFilter(attributeType),
@@ -94,7 +92,7 @@ public static partial class CustomAttributeExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         return element as Type ?? throw new PlatformNotSupportedException(
-            "Custom attribute queries are supported only for statically bounded type targets and kept properties.");
+            "Custom attribute queries are supported only for statically bounded type targets and kept properties, methods and constructors.");
     }
 
     // As upstream's Attribute statics check it (the extensions call them): a filter neither Attribute nor derived from it

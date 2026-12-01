@@ -684,10 +684,11 @@ public sealed class ManagedAssembly : IDisposable
             .Any(attribute => GetAttributeTypeName(attribute.Constructor) ==
                 "System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute");
 
-    // [DynamicallyAccessedMembers] on a generic parameter, asking for public or nonpublic properties of its argument.
+    // [DynamicallyAccessedMembers] on a generic parameter, asking for constructors, methods or properties of its argument.
     private bool NamesAccessedProperties(GenericParameterHandleCollection parameters)
     {
-        const int properties = 0x0200 | 0x0400; // DynamicallyAccessedMemberTypes.PublicProperties | NonPublicProperties
+        // DynamicallyAccessedMemberTypes' constructor (0x7), method (0x18) and property (0x600) members.
+        const int properties = 0x0007 | 0x0018 | 0x0600;
         foreach (var parameter in parameters)
         {
             foreach (var handle in Reader.GetGenericParameter(parameter).GetCustomAttributes())

@@ -1384,6 +1384,7 @@
     <Compile Include="RuntimeTypeTable.cs" />
     <Compile Include="Reflection/RuntimeAssembly.cs" />
     <Compile Include="Reflection/RuntimeTypeMembers.cs" />
+    <Compile Include="Reflection/MemberInvokers.cs" />
     <Compile Include="Linq/Expressions/Interpreter/Instruction.cs" />
     <Compile Include="Linq/Expressions/Interpreter/InterpretedFrame.cs" />
     <Compile Include="Linq/Expressions/Interpreter/Interpreter.cs" />

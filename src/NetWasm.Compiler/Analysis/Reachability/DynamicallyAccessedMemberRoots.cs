@@ -11,23 +11,25 @@ using NetWasm.Compiler.Metadata;
 
 namespace NetWasm.Compiler.Analysis.Reachability;
 
-// Strategy: the trimming annotations name the properties a reachable method reads through reflection, as ILLink keeps
-// them for trimmed and Native AOT applications:
+// Strategy: the trimming annotations name the properties, constructors and methods a reachable method reaches through
+// reflection, as ILLink keeps them for trimmed and Native AOT applications:
 //
 // - [DynamicallyAccessedMembers] on a generic parameter of a reachable method or of its declaring type, for the closed
 //   type argument the instance has (OpenComponent<[DynamicallyAccessedMembers(All)] TComponent> keeps each component
 //   type's properties), and
 // - [DynamicDependency(DynamicallyAccessedMemberTypes, Type)] on a reachable method.
 //
-// The result is one accessor of each named property, which MemberDescriptorPlanner extends to the property and both its
-// accessors. A property is named by the flags when its accessors' visibility is: public when either accessor is
-// public, as .NET's GetProperties(BindingFlags.Public) finds it. The properties a type inherits are named with it, as
-// DynamicallyAccessedMemberTypes keeps a base type's members.
+// The result is a method descriptor for each named member: one accessor of each property, which MemberDescriptorPlanner
+// extends to the property and both its accessors, and each constructor and method. A property is named by the flags
+// when its accessors' visibility is: public when either accessor is public, as .NET's GetProperties(BindingFlags.Public)
+// finds it. The properties and methods a type inherits are named with it, as DynamicallyAccessedMemberTypes keeps a base
+// type's members; constructors are the type's own. A generic method definition is not kept: it has no instance.
 internal sealed class DynamicallyAccessedMemberRoots(
     MetadataCompilationSnapshot metadata,
     ITypeDefinitionResolver definitions,
     IMethodInstanceResolver methods,
     IBaseTypeResolver baseTypes,
+    IMethodRepository methodDefinitions,
     MemberAccessAttributeReader attributes,
     ICustomAttributeValueDecoder values)
 {
@@ -35,6 +37,12 @@ internal sealed class DynamicallyAccessedMemberRoots(
     private const string AccessedMembersAttribute = "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute";
     private const DynamicallyAccessedMemberTypes PropertyFlags =
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties;
+    private const DynamicallyAccessedMemberTypes ConstructorFlags =
+        DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.PublicConstructors |
+        DynamicallyAccessedMemberTypes.NonPublicConstructors;
+    private const DynamicallyAccessedMemberTypes MethodFlags =
+        DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods;
+    private const DynamicallyAccessedMemberTypes MemberFlags = PropertyFlags | ConstructorFlags | MethodFlags;
 
     private readonly ILookup<EntityKey, PropertyDefinitionModel> _properties = metadata.Assemblies
         .SelectMany(assembly => assembly.Properties.Values)
@@ -110,21 +118,34 @@ internal sealed class DynamicallyAccessedMemberRoots(
 
     private ImmutableArray<MethodInstanceModel> Accessors(DynamicallyAccessedMemberTypes flags, CliTypeIdentity type)
     {
-        var properties = flags & PropertyFlags;
-        if (properties == 0 || type.ContainsGenericParameters ||
-            type.Shape is not (CliTypeShape.Named or CliTypeShape.GenericInstantiation))
+        var members = flags & MemberFlags;
+        // An open generic definition, as [DynamicDependency(..., typeof(Task<>))] names, has no members to instantiate.
+        if (members == 0 || type.ContainsGenericParameters ||
+            type.Shape is not (CliTypeShape.Named or CliTypeShape.GenericInstantiation) ||
+            definitions.ResolveTypeIdentity(type).GenericArity != (type.TypeArguments.IsDefault ? 0 : type.TypeArguments.Length))
         {
             return [];
         }
-        return _accessors.GetOrAdd((properties, type), _ => [.. Resolve(properties, type)]);
+        return _accessors.GetOrAdd((members, type), _ => [.. Resolve(members, type)]);
     }
 
-    private IEnumerable<MethodInstanceModel> Resolve(DynamicallyAccessedMemberTypes properties, CliTypeIdentity type)
+    private IEnumerable<MethodInstanceModel> Resolve(DynamicallyAccessedMemberTypes members, CliTypeIdentity type)
     {
+        var properties = members & PropertyFlags;
         for (CliTypeIdentity? owner = type; owner is not null; owner = baseTypes.Resolve(owner))
         {
             var context = new CliGenericContext(owner.TypeArguments, []);
-            foreach (var property in _properties[definitions.ResolveTypeIdentity(owner).Key])
+            var declaration = definitions.ResolveTypeIdentity(owner);
+            foreach (var key in declaration.Methods)
+            {
+                var method = methodDefinitions.GetMethod(key);
+                if (method.GenericArity != 0 || method.Name == ".cctor" || !Named(method))
+                {
+                    continue;
+                }
+                yield return methods.ResolveMethodInstance(key.Assembly, key.MetadataToken, method.Name, 0, context);
+            }
+            foreach (var property in properties == 0 ? Enumerable.Empty<PropertyDefinitionModel>() : _properties[declaration.Key])
             {
                 var getter = Accessor(property.Getter);
                 var setter = Accessor(property.Setter);
@@ -140,6 +161,20 @@ internal sealed class DynamicallyAccessedMemberRoots(
                     ? methods.ResolveMethodInstance(entity.Assembly, entity.MetadataToken, property.Name, 0, context)
                     : null;
             }
+
+            // A constructor of the annotated type itself, or a method of it or a base, that the flags name.
+            bool Named(MethodDefinitionModel method) => method.Name == ".ctor"
+                ? owner == type && !method.IsStatic &&
+                  ((members & DynamicallyAccessedMemberTypes.NonPublicConstructors) != 0 && !method.IsPublic ||
+                   (members & DynamicallyAccessedMemberTypes.PublicConstructors) == DynamicallyAccessedMemberTypes.PublicConstructors &&
+                   method.IsPublic ||
+                   (members & DynamicallyAccessedMemberTypes.PublicParameterlessConstructor) != 0 && method.IsPublic &&
+                   method.Signature.ParameterTypes.IsEmpty)
+                : (members & (method.IsPublic
+                    ? DynamicallyAccessedMemberTypes.PublicMethods
+                    : DynamicallyAccessedMemberTypes.NonPublicMethods)) != 0 &&
+                  // A base type's private methods are not its derived type's.
+                  (owner == type || !method.IsPrivate);
         }
     }
 }

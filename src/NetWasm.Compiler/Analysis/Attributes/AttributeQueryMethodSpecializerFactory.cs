@@ -149,9 +149,28 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
                         : null),
                 new UnplannedAttributeQueryDescriber(symbols)))
         {
-            PropertyAttributes = new PropertyAttributeConstructions(
-                new PropertyAttributeDescriptorReader(metadata, typeDefinitions, typeIdentities),
-                constructionPlanner, constructions),
+            PropertyAttributes = new MemberAttributeConstructions(
+                new MemberAttributeDescriptorReader(metadata, typeDefinitions, typeIdentities),
+                constructionPlanner, constructions,
+                metadata.Types.SingleOrDefault(type => type.Key.Assembly == attributeType.Key.Assembly &&
+                        type.FullName == "System.Reflection.RuntimeParameterRecord") is { } record
+                    ? Constructor(record.FullName, 4)
+                    : null,
+                new (System.Reflection.Metadata.ConstantTypeCode Code, string Name)[]
+                {
+                    (System.Reflection.Metadata.ConstantTypeCode.Boolean, "System.Boolean"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Char, "System.Char"),
+                    (System.Reflection.Metadata.ConstantTypeCode.SByte, "System.SByte"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Byte, "System.Byte"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int16, "System.Int16"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt16, "System.UInt16"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int32, "System.Int32"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt32, "System.UInt32"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int64, "System.Int64"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt64, "System.UInt64"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Single, "System.Single"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Double, "System.Double"),
+                }.ToImmutableDictionary(entry => entry.Code, entry => typeIdentities.GetTypeIdentity(typeFinder.FindType(entry.Name).Key))),
         };
 
         // The exception constructor a run-time Type query throws through on a null target: NullReferenceException() and

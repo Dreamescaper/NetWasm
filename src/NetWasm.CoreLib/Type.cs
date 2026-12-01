@@ -29,6 +29,31 @@ namespace System
             var property = Reflection.RuntimeTypeMembers.GetProperty(this, name, bindingAttr);
             return returnType is null || property is null || property.PropertyType == returnType ? property : null;
         }
+
+        // The constructors and methods the program keeps (RuntimeTypeMembers).
+        public override Reflection.ConstructorInfo[] GetConstructors(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetConstructors(this, bindingAttr);
+
+        protected override Reflection.ConstructorInfo? GetConstructorImpl(Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Reflection.CallingConventions callConvention, Type[] types,
+            Reflection.ParameterModifier[]? modifiers) => binder is null
+                ? Reflection.RuntimeTypeMembers.GetConstructor(this, bindingAttr, types)
+                : throw new PlatformNotSupportedException("Constructor lookup by binder is unavailable on NetWasm.");
+
+        public override Reflection.MethodInfo[] GetMethods(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetMethods(this, bindingAttr);
+
+        protected override Reflection.MethodInfo? GetMethodImpl(string name, Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Reflection.CallingConventions callConvention, Type[]? types,
+            Reflection.ParameterModifier[]? modifiers) => binder is null
+                ? Reflection.RuntimeTypeMembers.GetMethod(this, name, bindingAttr, types)
+                : throw new PlatformNotSupportedException("Method lookup by binder is unavailable on NetWasm.");
+
+        protected override Reflection.MethodInfo? GetMethodImpl(string name, int genericParameterCount,
+            Reflection.BindingFlags bindingAttr, Reflection.Binder? binder, Reflection.CallingConventions callConvention,
+            Type[]? types, Reflection.ParameterModifier[]? modifiers) => genericParameterCount == 0
+                ? GetMethodImpl(name, bindingAttr, binder, callConvention, types, modifiers)
+                : null;
     }
 
     public abstract partial class Type : MemberInfo

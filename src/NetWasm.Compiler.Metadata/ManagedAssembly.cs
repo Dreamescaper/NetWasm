@@ -1131,6 +1131,13 @@ public sealed class ManagedAssembly : IDisposable
                 import = null;
                 declined = new("JSImport", reason);
             }
+            // Without a module, .NET's browser runtime resolves a name other than globalThis.<path> in its own API, as
+            // Blazor's LazyAssemblyLoader names INTERNAL.loadLazyAssembly; NetWasm has no such runtime API.
+            else if (import.ModuleName is null && !import.FunctionName.StartsWith("globalThis.", StringComparison.Ordinal))
+            {
+                declined = new("JSImport", $"it names {import.FunctionName} in .NET's browser runtime API, which NetWasm does not provide");
+                import = null;
+            }
             else
             {
                 setsGeneratedBodyAside = true;

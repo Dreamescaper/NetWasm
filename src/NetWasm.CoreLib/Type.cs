@@ -14,6 +14,21 @@ namespace System
         private RuntimeType() { }
 
         private protected RuntimeType(int semanticTypeId) : base(semanticTypeId) { }
+
+        // The properties the program keeps (RuntimeTypeMembers).
+        public override Reflection.PropertyInfo[] GetProperties(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetProperties(this, bindingAttr);
+
+        protected override Reflection.PropertyInfo? GetPropertyImpl(string name, Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Type? returnType, Type[]? types, Reflection.ParameterModifier[]? modifiers)
+        {
+            if (binder is not null || types is { Length: > 0 } || modifiers is { Length: > 0 })
+            {
+                throw new PlatformNotSupportedException("Property lookup by binder or index signature is unavailable on NetWasm.");
+            }
+            var property = Reflection.RuntimeTypeMembers.GetProperty(this, name, bindingAttr);
+            return returnType is null || property is null || property.PropertyType == returnType ? property : null;
+        }
     }
 
     public abstract partial class Type : MemberInfo

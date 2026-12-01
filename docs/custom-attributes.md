@@ -152,7 +152,11 @@ results, and nothing needs a preserve-everything option.
   of every type the program has.
 - Open generic targets, array/pointer/byref targets, and member and parameter
   targets, which only run-time member lookup reaches. Closed generic type
-  declarations are eligible.
+  declarations are eligible. A `PropertyInfo` that `Type.GetProperties` or
+  `GetProperty` returns is the exception: its own attributes, which the
+  compiler builds for each property the program keeps, answer every query on it
+  (see [support status](support-status.md)). Those queries warn `NW1019` too,
+  since the compiler cannot prove the target is a property.
 - Attribute query method handles and delegates; use a direct bounded call.
 - `CustomAttributeData` discovery.
 

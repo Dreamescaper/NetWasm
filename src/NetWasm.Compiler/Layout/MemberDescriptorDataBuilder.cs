@@ -23,6 +23,7 @@ internal enum RuntimeMemberDescriptorFlags
     GenericMethodDefinition = 1 << 5,
     ContainsGenericParameters = 1 << 6,
     ExpressionExecutable = 1 << 7,
+    Private = 1 << 8,
 }
 
 internal sealed class MemberDescriptorDataBuilder : IMemberDescriptorDataBuilder
@@ -317,6 +318,10 @@ internal sealed class MemberDescriptorDataBuilder : IMemberDescriptorDataBuilder
         if (method.Definition.IsPublic)
         {
             flags |= RuntimeMemberDescriptorFlags.Public;
+        }
+        if (method.Definition.IsPrivate)
+        {
+            flags |= RuntimeMemberDescriptorFlags.Private;
         }
         if (method.Definition.GenericArity != 0)
         {

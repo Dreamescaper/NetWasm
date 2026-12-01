@@ -27,7 +27,10 @@ internal sealed class UnplannedAttributeQueryDescriber(ISymbolFormatter symbols)
     private static string Outcome(AttributeQueryFallback fallback) => fallback.AnsweringType is { } answering
         ? "the query throws PlatformNotSupportedException when its target is one of the runtime's own reflection " +
           $"objects, not an object that answers it itself, such as the program's {Name(answering)}"
-        : "the query throws PlatformNotSupportedException when reached";
+        : fallback.Kind == AttributeQueryFallbackKind.MemberTarget
+            ? "the query throws PlatformNotSupportedException when reached, unless its target is a property " +
+              "Type.GetProperties or Type.GetProperty returned, whose own attributes answer it"
+            : "the query throws PlatformNotSupportedException when reached";
 
     private string Query(AttributeQueryReference reference)
     {

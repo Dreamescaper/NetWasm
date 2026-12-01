@@ -796,6 +796,7 @@ public sealed record MethodDefinitionModel(
 {
     public int GenericArity { get; init; }
     public bool IsPublic { get; init; }
+    public bool IsPrivate { get; init; }
     public bool IsVirtual { get; init; }
     public bool IsNewSlot { get; init; }
     public bool IsFinal { get; init; }

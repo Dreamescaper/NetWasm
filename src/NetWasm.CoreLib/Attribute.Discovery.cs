@@ -195,6 +195,8 @@ public abstract partial class Attribute
     public static Attribute[] GetCustomAttributes(MemberInfo element, bool inherit)
     {
         ArgumentNullException.ThrowIfNull(element);
-        throw new PlatformNotSupportedException("Unfiltered custom attribute enumeration is not supported.");
+        return element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetAttributes(property)
+            : throw new PlatformNotSupportedException("Unfiltered custom attribute enumeration is not supported.");
     }
 }

@@ -114,14 +114,16 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
             unwrapMethods, nullableDefinition, assemblies, new AttributeTypeValueClassifier(relationships, typeIdentity),
             fieldRepository);
         var resolver = new AttributeQueryResolver(typeDefinitions, relationships, attributeIdentity, objectIdentity);
-        var planner = new AttributeQueryPlanner(attributeMatches, new AttributeConstructionPlanner(methodInstances,
+        var constructionPlanner = new AttributeConstructionPlanner(methodInstances,
             attributeValues, new CustomAttributeMemberResolverFactory(materializations).Create(metadata, typeDefinitions,
                 typeIdentities, typeRepository, fieldRepository, methodRepository, methodInstances),
-            new AttributeArgumentDecoder(typeIdentity), baseTypes),
+            new AttributeArgumentDecoder(typeIdentity), baseTypes);
+        var planner = new AttributeQueryPlanner(attributeMatches, constructionPlanner,
             new AssemblyAttributeDescriptorReaderFactory().Create(metadata, typeDefinitions, typeIdentities), attributeTypes,
             pseudoAttributes, new ModuleAttributeDescriptorReaderFactory().Create(metadata, typeDefinitions, typeIdentities));
-        var fragments = new AttributeQueryCilBuilder(new AttributeConstructionCilBuilder(
-            new AttributeSetterBindingResolver(methodInstances, setterDelegate.Key, setterInvoke.Key)));
+        var constructions = new AttributeConstructionCilBuilder(
+            new AttributeSetterBindingResolver(methodInstances, setterDelegate.Key, setterInvoke.Key));
+        var fragments = new AttributeQueryCilBuilder(constructions);
         var bodies = new AttributeQueryBodyRewriter();
         var nullReference = Constructor("System.NullReferenceException", 0);
         var argumentNull = Constructor("System.ArgumentNullException", 1);
@@ -145,7 +147,12 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
                         type.FullName == "System.Reflection.ParameterInfo") is { } parameterInfo
                         ? typeIdentities.GetTypeIdentity(parameterInfo.Key)
                         : null),
-                new UnplannedAttributeQueryDescriber(symbols)));
+                new UnplannedAttributeQueryDescriber(symbols)))
+        {
+            PropertyAttributes = new PropertyAttributeConstructions(
+                new PropertyAttributeDescriptorReader(metadata, typeDefinitions, typeIdentities),
+                constructionPlanner, constructions),
+        };
 
         // The exception constructor a run-time Type query throws through on a null target: NullReferenceException() and
         // ArgumentNullException(string paramName) are each their type's only constructor of that arity.

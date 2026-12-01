@@ -218,6 +218,7 @@ internal static class RuntimeMemberFlags
     internal const int GenericMethodDefinition = 1 << 5;
     internal const int ContainsGenericParameters = 1 << 6;
     internal const int ExpressionExecutable = 1 << 7;
+    internal const int Private = 1 << 8;
 }
 
 internal sealed class RuntimeMethodInfo : MethodInfo
@@ -247,6 +248,8 @@ internal sealed class RuntimeMethodInfo : MethodInfo
     public override bool IsStatic => (Flags & RuntimeMemberFlags.Static) != 0;
 
     public override bool IsPublic => (Flags & RuntimeMemberFlags.Public) != 0;
+
+    internal bool IsPrivateMember => (Flags & RuntimeMemberFlags.Private) != 0;
 
     public override ParameterInfo[] GetParameters() =>
         CreateParameters(ParameterTypeIds, ParameterCount);
@@ -361,6 +364,42 @@ internal sealed class RuntimePropertyInfo : PropertyInfo
 
     public override MethodInfo? GetGetMethod(bool nonPublic) =>
         nonPublic || Getter?.IsPublic is true ? Getter : null;
+
+    public override PropertyAttributes Attributes => PropertyAttributes.None;
+
+    // The property's own attributes (RuntimeTypeMembers); a property inherits none from one it overrides here.
+    public override object[] GetCustomAttributes(bool inherit) => RuntimeTypeMembers.GetAttributes(this);
+
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit)
+    {
+        ArgumentNullException.ThrowIfNull(attributeType);
+        return RuntimeTypeMembers.GetMany(this, attributeType);
+    }
+
+    public override bool IsDefined(Type attributeType, bool inherit)
+    {
+        ArgumentNullException.ThrowIfNull(attributeType);
+        return RuntimeTypeMembers.IsDefined(this, attributeType);
+    }
+
+    public override MethodInfo[] GetAccessors(bool nonPublic)
+    {
+        var accessors = new System.Collections.Generic.List<MethodInfo>(2);
+        if (GetGetMethod(nonPublic) is { } getter) accessors.Add(getter);
+        if (GetSetMethod(nonPublic) is { } setter) accessors.Add(setter);
+        return accessors.ToArray();
+    }
+
+    // The index parameters are the getter's parameters, or the setter's but its value.
+    public override ParameterInfo[] GetIndexParameters()
+    {
+        if (Getter is { } getter)
+        {
+            return getter.GetParameters();
+        }
+        var parameters = Setter?.GetParameters() ?? [];
+        return parameters.Length == 0 ? parameters : parameters[..^1];
+    }
 
     public override MethodInfo? GetSetMethod(bool nonPublic) =>
         nonPublic || Setter?.IsPublic is true ? Setter : null;

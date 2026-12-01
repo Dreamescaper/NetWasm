@@ -17,25 +17,31 @@ public static partial class CustomAttributeExtensions
     public static Attribute? GetCustomAttribute(
         this MemberInfo element,
         Type attributeType,
-        bool inherit) => RuntimeCustomAttributes.GetOne(
-            TypeTarget(element),
-            AttributeFilter(attributeType),
-            inherit);
+        bool inherit) => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetOne(property, AttributeFilter(attributeType))
+            : RuntimeCustomAttributes.GetOne(
+                TypeTarget(element),
+                AttributeFilter(attributeType),
+                inherit);
 
     public static T? GetCustomAttribute<T>(this MemberInfo element)
         where T : Attribute => GetCustomAttribute<T>(element, inherit: true);
 
     public static T? GetCustomAttribute<T>(this MemberInfo element, bool inherit)
-        where T : Attribute => RuntimeCustomAttributes.GetOne<T>(
-            TypeTarget(element),
-            inherit);
+        where T : Attribute => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetOne<T>(property)
+            : RuntimeCustomAttributes.GetOne<T>(
+                TypeTarget(element),
+                inherit);
 
     public static IEnumerable<Attribute> GetCustomAttributes(this MemberInfo element) =>
-        throw UnsupportedUnfiltered();
+        GetCustomAttributes(element, inherit: true);
 
     public static IEnumerable<Attribute> GetCustomAttributes(
         this MemberInfo element,
-        bool inherit) => throw UnsupportedUnfiltered();
+        bool inherit) => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetAttributes(property)
+            : throw UnsupportedUnfiltered();
 
     public static IEnumerable<Attribute> GetCustomAttributes(
         this MemberInfo element,
@@ -47,10 +53,7 @@ public static partial class CustomAttributeExtensions
     public static IEnumerable<Attribute> GetCustomAttributes(
         this MemberInfo element,
         Type attributeType,
-        bool inherit) => RuntimeCustomAttributes.GetMany(
-            TypeTarget(element),
-            AttributeFilter(attributeType),
-            inherit);
+        bool inherit) => GetCustomAttributesArray(element, attributeType, inherit);
 
     public static IEnumerable<T> GetCustomAttributes<T>(this MemberInfo element)
         where T : Attribute => GetCustomAttributes<T>(element, inherit: true);
@@ -58,9 +61,11 @@ public static partial class CustomAttributeExtensions
     public static IEnumerable<T> GetCustomAttributes<T>(
         this MemberInfo element,
         bool inherit)
-        where T : Attribute => RuntimeCustomAttributes.GetMany<T>(
-            TypeTarget(element),
-            inherit);
+        where T : Attribute => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetMany<T>(property)
+            : RuntimeCustomAttributes.GetMany<T>(
+                TypeTarget(element),
+                inherit);
 
     public static bool IsDefined(this MemberInfo element, Type attributeType) =>
         IsDefined(element, attributeType, inherit: true);
@@ -68,24 +73,28 @@ public static partial class CustomAttributeExtensions
     public static bool IsDefined(
         this MemberInfo element,
         Type attributeType,
-        bool inherit) => RuntimeCustomAttributes.IsDefined(
-            TypeTarget(element),
-            AttributeFilter(attributeType),
-            inherit);
+        bool inherit) => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.IsDefined(property, AttributeFilter(attributeType))
+            : RuntimeCustomAttributes.IsDefined(
+                TypeTarget(element),
+                AttributeFilter(attributeType),
+                inherit);
 
     internal static Attribute[] GetCustomAttributesArray(
         MemberInfo element,
         Type attributeType,
-        bool inherit) => RuntimeCustomAttributes.GetMany(
-            TypeTarget(element),
-            AttributeFilter(attributeType),
-            inherit);
+        bool inherit) => element is RuntimePropertyInfo property
+            ? RuntimeTypeMembers.GetMany(property, AttributeFilter(attributeType))
+            : RuntimeCustomAttributes.GetMany(
+                TypeTarget(element),
+                AttributeFilter(attributeType),
+                inherit);
 
     private static Type TypeTarget(MemberInfo element)
     {
         ArgumentNullException.ThrowIfNull(element);
         return element as Type ?? throw new PlatformNotSupportedException(
-            "Custom attribute queries are supported only for statically bounded type targets.");
+            "Custom attribute queries are supported only for statically bounded type targets and kept properties.");
     }
 
     // As upstream's Attribute statics check it (the extensions call them): a filter neither Attribute nor derived from it

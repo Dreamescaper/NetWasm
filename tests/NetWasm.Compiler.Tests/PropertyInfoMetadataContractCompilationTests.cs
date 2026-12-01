@@ -61,7 +61,18 @@ public sealed class PropertyInfoMetadataContractCompilationTests
                 if (!runtime.CanRead || runtime.CanWrite || runtime.PropertyType != typeof(int) || runtime.GetMethod == null) return 8;
                 try { runtime.GetOptionalCustomModifiers(); } catch (PlatformNotSupportedException) { caught++; }
                 try { runtime.GetRequiredCustomModifiers(); } catch (PlatformNotSupportedException) { caught++; }
-                return caught == 9 ? input + 1 : 9;
+                var receiver = new MutableHolder();
+                Expression<Func<MutableHolder, int>> mutable = holder => holder.Value;
+                var retained = (PropertyInfo)((MemberExpression)mutable.Body).Member;
+                retained.SetValue(receiver, input);
+                if (receiver.Value != input) return 10;
+                try { retained.SetValue(new object(), 1); }
+                catch (TargetException) { caught++; }
+                try { retained.SetValue(receiver, "invalid"); }
+                catch (ArgumentException) { caught++; }
+                try { retained.SetValue(receiver, -1); }
+                catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException) { caught++; }
+                return caught == 12 ? input + 1 : 9;
             }
             private sealed class Missing : PropertyInfo { }
             private sealed class Method : MethodInfo { }
@@ -79,6 +90,19 @@ public sealed class PropertyInfoMetadataContractCompilationTests
                 { Value = value; Flags = flags; Binder = binder; Index = index; Culture = culture; }
             }
             private static class Holder { public static int Value => 42; }
+            private sealed class MutableHolder
+            {
+                private int value;
+                public int Value
+                {
+                    get => value;
+                    set
+                    {
+                        if (value < 0) throw new InvalidOperationException();
+                        this.value = value;
+                    }
+                }
+            }
         }
         """;
 }

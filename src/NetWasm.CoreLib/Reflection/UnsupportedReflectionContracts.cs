@@ -365,6 +365,45 @@ internal sealed class RuntimePropertyInfo : PropertyInfo
     public override MethodInfo? GetSetMethod(bool nonPublic) =>
         nonPublic || Setter?.IsPublic is true ? Setter : null;
 
+    public override void SetValue(object? obj, object? value, BindingFlags invokeAttr,
+        Binder? binder, object?[]? index, Globalization.CultureInfo? culture)
+    {
+        if (binder is not null || (invokeAttr & ~BindingFlags.DoNotWrapExceptions) != 0)
+        {
+            throw new PlatformNotSupportedException("Custom binding is unavailable for NetWasm runtime property setters.");
+        }
+
+        RuntimeMethodInfo setter = Setter ?? throw new ArgumentException("Property set method not found.");
+        int indexCount = index?.Length ?? 0;
+        if (setter.ParameterCount != indexCount + 1)
+        {
+            throw new TargetParameterCountException();
+        }
+        if (!setter.IsExpressionExecutable || indexCount != 0)
+        {
+            throw new PlatformNotSupportedException("The property setter is outside the executable NetWasm profile.");
+        }
+        if (!setter.IsStatic && !DeclaringType.IsInstanceOfType(obj))
+        {
+            throw new TargetException("Object does not match target type.");
+        }
+
+        Type propertyType = PropertyType;
+        if (value is null ? propertyType.IsValueType : !propertyType.IsInstanceOfType(value))
+        {
+            throw new ArgumentException("Object of the supplied type cannot be assigned to this property.", nameof(value));
+        }
+
+        try
+        {
+            RuntimeMemberExecution.InvokeMethod(setter, obj, [value]);
+        }
+        catch (Exception exception) when ((invokeAttr & BindingFlags.DoNotWrapExceptions) == 0)
+        {
+            throw new TargetInvocationException(exception);
+        }
+    }
+
     private static InvalidOperationException MissingName() => new(
         "The compiler-generated member descriptor is missing its demanded name.");
 }

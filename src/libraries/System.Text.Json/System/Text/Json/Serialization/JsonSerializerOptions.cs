@@ -1076,6 +1076,17 @@ namespace System.Text.Json
             {
                 Debug.Assert(_effectiveJsonTypeInfoResolver is null, "an effective resolver always returns metadata");
 
+#if NETWASM
+                // A resolver may only describe the types it cares about. Primitive values (a JS interop argument or
+                // result, for example) have a fixed built-in converter and never need reflection metadata, so supply
+                // their metadata here rather than failing the caller that configured the resolver.
+                info = JsonBuiltInConverters.GetTypeInfo(type, this);
+                if (info is not null)
+                {
+                    return info;
+                }
+#endif
+
                 if (type == JsonTypeInfo.ObjectType)
                 {
                     // If the resolver does not provide a JsonTypeInfo<object> instance, fill

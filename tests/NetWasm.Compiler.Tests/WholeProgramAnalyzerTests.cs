@@ -231,23 +231,43 @@ public sealed class WholeProgramAnalyzerTests
         using var assets = TestAssets.Create();
         var assembly = assets.CompileSource("OpenGenerics", """
             using System;
-            namespace OpenGenerics;
-
+            using System.Runtime.CompilerServices;
+            namespace Microsoft.Extensions.DependencyInjection
+            {
+                public static class ServiceDescriptor
+                {
+                    private static int _registered;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static object Singleton(Type service, Type implementation)
+                    {
+                        _registered++;
+                        return new object();
+                    }
+                }
+            }
+            namespace OpenGenerics
+            {
             public interface ILogger<T> { }
             public sealed class Logger<T> : ILogger<T> { public Logger() { } }
             public sealed class Unrelated<T> { public Unrelated() { } }
             public sealed class Foo { }
+            // A container reflects over a service's constructor parameters, which are its requested services.
+            public sealed class Consumer { public Consumer(ILogger<Foo> logger) { } }
 
             public static class EntryPoint
             {
                 public static int Run(int input)
                 {
-                    // A registration names the open definition; a consumer asks for the closed service.
-                    Type implementation = typeof(Logger<>);
+                    // A registration names the open definitions; a consumer asks for the closed service.
+                    object registration = Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+                        .Singleton(typeof(ILogger<>), typeof(Logger<>));
                     Type unrelated = typeof(Unrelated<>);
                     Type service = typeof(ILogger<Foo>);
-                    return input + implementation.GetHashCode() + unrelated.GetHashCode() + service.GetHashCode();
+                    Type consumer = typeof(Consumer);
+                    return input + registration.GetHashCode() + unrelated.GetHashCode() + service.GetHashCode() +
+                        consumer.GetHashCode();
                 }
+            }
             }
             """);
         using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
@@ -266,8 +286,22 @@ public sealed class WholeProgramAnalyzerTests
         using var assets = TestAssets.Create();
         var assembly = assets.CompileSource("OpenGenericsReflection", """
             using System;
-            namespace OpenGenericsReflection;
-
+            using System.Runtime.CompilerServices;
+            namespace Microsoft.Extensions.DependencyInjection
+            {
+                public static class ServiceDescriptor
+                {
+                    private static int _registered;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static object Singleton(Type service, Type implementation)
+                    {
+                        _registered++;
+                        return new object();
+                    }
+                }
+            }
+            namespace OpenGenericsReflection
+            {
             public interface ILogger<T> { }
             public sealed class Logger<T> : ILogger<T> { public Logger() { } }
             public sealed class Service
@@ -282,10 +316,12 @@ public sealed class WholeProgramAnalyzerTests
                     // The container reflects over the registered type's constructors; no code calls one or names
                     // ILogger<Service> whole, as Blazor registers ComponentStatePersistenceManager and reflects
                     // its ILogger<ComponentStatePersistenceManager> constructor parameter.
-                    Type implementation = typeof(Logger<>);
+                    object registration = Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+                        .Singleton(typeof(ILogger<>), typeof(Logger<>));
                     Type service = typeof(Service);
-                    return input + implementation.GetHashCode() + service.GetHashCode();
+                    return input + registration.GetHashCode() + service.GetHashCode();
                 }
+            }
             }
             """);
         using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);

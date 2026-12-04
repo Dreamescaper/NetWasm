@@ -1407,8 +1407,9 @@ public sealed class WholeProgramAnalyzerDirectTests
     private sealed class NoOpenGenericImplementationRoots : IOpenGenericImplementationRoots
     {
         public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read(
-            IEnumerable<EntityKey> openDefinitions, IEnumerable<CliTypeIdentity> usedTypes,
-            IEnumerable<CliTypeIdentity> reflectedTypes, object scope) => [];
+            IEnumerable<CliTypeIdentity> serviceRequests, IEnumerable<CliTypeIdentity> reflectedTypes,
+            IEnumerable<(CliTypeIdentity Service, CliTypeIdentity Implementation)> registrations,
+            object scope) => [];
     }
 
     private sealed class NoErasedTypeRoots : IErasedTypeRoots

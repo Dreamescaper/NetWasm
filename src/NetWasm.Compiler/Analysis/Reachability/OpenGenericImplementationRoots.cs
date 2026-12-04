@@ -22,7 +22,6 @@ namespace NetWasm.Compiler.Analysis.Reachability;
 // with its public constructors kept for reflection.
 internal sealed class OpenGenericImplementationRoots(
     ITypeDefinitionResolver definitions,
-    ITypeIdentityResolver identities,
     ITypeRelationshipClassifier relationships,
     IClosedGenericConstraintValidator genericConstraints,
     IMethodRepository methodDefinitions,
@@ -33,13 +32,14 @@ internal sealed class OpenGenericImplementationRoots(
     // iterations share the work.
     private readonly ConditionalWeakTable<object, HashSet<string>> _considered = new();
 
-    // The instantiations a container can ask for, each with its public instance constructors.
+    // The instantiations the program's own open registrations can be asked for, each with its public instance
+    // constructors.
     public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read(
-        IEnumerable<EntityKey> openDefinitions, IEnumerable<CliTypeIdentity> usedTypes,
-        IEnumerable<CliTypeIdentity> reflectedTypes, object scope)
+        IEnumerable<CliTypeIdentity> serviceRequests, IEnumerable<CliTypeIdentity> reflectedTypes,
+        IEnumerable<(CliTypeIdentity Service, CliTypeIdentity Implementation)> registrations, object scope)
     {
         var considered = _considered.GetOrCreateValue(scope);
-        var candidates = usedTypes
+        var candidates = serviceRequests
             .Concat(ConstructorParameterTypes(reflectedTypes))
             .Where(type => type.Shape == CliTypeShape.GenericInstantiation && !type.ContainsGenericParameters)
             .Distinct()
@@ -48,30 +48,56 @@ internal sealed class OpenGenericImplementationRoots(
         var statsPath = Environment.GetEnvironmentVariable("NETWASM_OPENROOTS_STATS");
         if (statsPath == "1")
         {
-            statsPath = "/home/admin/openroots-stats.log";
+            statsPath = "openroots-stats.log";
         }
         var openCount = 0;
+        var consideredRegistrations = new List<string>();
         var yieldedByOpen = new Dictionary<string, int>(StringComparer.Ordinal);
         var yieldedInstances = new List<string>();
-        foreach (var key in openDefinitions)
+        foreach (var (service, implementation) in registrations.Distinct())
         {
-            var open = identities.GetTypeIdentity(key);
-            // An erased definition closes to its program-supplied stand-in at run time (MakeGenericType); the
-            // compiler does not pre-create its closed instantiations.
-            if (CliTypeErasures.IsErasedDefinition(open))
+            // Only an open service registered with an open implementation is closed here; a closed registration is
+            // already a concrete type the program named.
+            if (service.Shape != CliTypeShape.Named || service.ContainsGenericParameters ||
+                implementation.Shape != CliTypeShape.Named || implementation.ContainsGenericParameters)
             {
                 continue;
             }
-            var definition = definitions.ResolveTypeIdentity(open);
-            if (definition.IsInterface || definition.IsAbstract || definition.IsValueType ||
-                !candidates.TryGetValue(definition.GenericArity, out var used))
+            // Logger<>'s closed instantiations are the erased stand-in; do not pre-create them.
+            if (CliTypeErasures.IsErasedDefinition(implementation))
+            {
+                continue;
+            }
+            TypeDefinitionModel serviceDefinition;
+            TypeDefinitionModel implementationDefinition;
+            try
+            {
+                serviceDefinition = definitions.ResolveTypeIdentity(service);
+                implementationDefinition = definitions.ResolveTypeIdentity(implementation);
+            }
+            catch (CompilerException)
+            {
+                continue;
+            }
+            if (serviceDefinition.GenericArity == 0 ||
+                implementationDefinition.GenericArity != serviceDefinition.GenericArity ||
+                implementationDefinition.IsInterface || implementationDefinition.IsAbstract ||
+                implementationDefinition.IsValueType ||
+                !candidates.TryGetValue(serviceDefinition.GenericArity, out var used))
             {
                 continue;
             }
             openCount++;
+            consideredRegistrations.Add(service.CanonicalName + " -> " + implementation.CanonicalName +
+                " [" + used.Length + " targets]");
             foreach (var target in used)
             {
-                var instance = CliTypeIdentity.GenericInstantiation(open, target.TypeArguments);
+                // The closed service is this registration's open service over some arguments.
+                if (target.ElementType is not { } targetDefinition || !targetDefinition.Equals(service))
+                {
+                    continue;
+                }
+                var instance = CliTypeIdentity.GenericInstantiation(implementation, target.TypeArguments);
                 if (instance.Equals(target) || !considered.Add($"{instance.CanonicalName}|{target.CanonicalName}"))
                 {
                     continue;
@@ -91,9 +117,10 @@ internal sealed class OpenGenericImplementationRoots(
                 }
                 if (implements && considered.Add(instance.CanonicalName))
                 {
-                    yieldedByOpen[open.CanonicalName] = yieldedByOpen.GetValueOrDefault(open.CanonicalName) + 1;
+                    yieldedByOpen[implementation.CanonicalName] =
+                        yieldedByOpen.GetValueOrDefault(implementation.CanonicalName) + 1;
                     yieldedInstances.Add(instance.CanonicalName);
-                    yield return (instance, Constructors(definition, instance));
+                    yield return (instance, Constructors(implementationDefinition, instance));
                 }
             }
         }
@@ -110,6 +137,7 @@ internal sealed class OpenGenericImplementationRoots(
                 System.IO.File.AppendAllText(statsPath,
                     $"OPENROOTS opens={openCount} targets={candidates.Sum(pair => pair.Value.Length)} " +
                     $"yielded={yieldedInstances.Count} distinct={yieldedInstances.Distinct(StringComparer.Ordinal).Count()}" +
+                    Environment.NewLine + "  registrations: " + string.Join("; ", consideredRegistrations) +
                     Environment.NewLine + "  by definition: " + definitions +
                     Environment.NewLine + "  instances: " + instances + Environment.NewLine);
             }

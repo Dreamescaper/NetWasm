@@ -44,6 +44,8 @@ internal sealed class ReachabilityInstructionAnalyzer(
         var callableMethods = ImmutableArray.CreateBuilder<MethodInstanceModel>();
         var reachedNativeCallbacks = ImmutableArray.CreateBuilder<MethodInstanceModel>();
         var typeNameRoots = ImmutableArray.CreateBuilder<CliTypeIdentity>();
+        var serviceRequests = ImmutableArray.CreateBuilder<CliTypeIdentity>();
+        var openRegistrations = ImmutableArray.CreateBuilder<(CliTypeIdentity Service, CliTypeIdentity Implementation)>();
         var callSites = ImmutableArray.CreateBuilder<ManagedCallSite>();
         var requiresTypeFacts = false;
         var requiresGenericArguments = false;
@@ -89,6 +91,15 @@ internal sealed class ReachabilityInstructionAnalyzer(
                     calledMethod,
                     typeOperands)
                     );
+                foreach (var service in ServiceRequestClassifier.ServiceTypes(calledMethod))
+                {
+                    serviceRequests.Add(service);
+                }
+                foreach (var registration in ServiceRequestClassifier.Registrations(
+                    calledMethod, instructions, instructionIndex, typeIdentities))
+                {
+                    openRegistrations.Add(registration);
+                }
                 // A Type.GetType constant names a type the closed-world program may not otherwise use. The post-pass
                 // rewrites the call to the type token; this root keeps the type and its public constructors.
                 if (typeNames is not null && TypeGetTypeCall.IsTypeGetType(calledMethod) &&
@@ -382,6 +393,8 @@ internal sealed class ReachabilityInstructionAnalyzer(
             RequiresAssemblyEnumeration = requiresAssemblyEnumeration,
             NativeCallbacks = reachedNativeCallbacks.ToImmutable(),
             TypeNameRoots = typeNameRoots.ToImmutable(),
+            ServiceRequests = serviceRequests.ToImmutable(),
+            OpenRegistrations = openRegistrations.ToImmutable(),
         };
 
     }

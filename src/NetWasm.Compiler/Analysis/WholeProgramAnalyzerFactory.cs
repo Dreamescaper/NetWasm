@@ -370,7 +370,7 @@ internal sealed class WholeProgramAnalyzerFactory(
                         new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities),
                         new CustomAttributeValueDecoderFactory().Create(metadata, typeDefinitions, typeIdentities,
                             methodInstances, typeFinder.FindType("System.Type").Key)),
-                    new OpenGenericImplementationRoots(typeDefinitions, typeIdentities, relationships, genericConstraints,
+                    new OpenGenericImplementationRoots(typeDefinitions, relationships, genericConstraints,
                         methodRepository, methodInstances),
                     new ErasedTypeRoots(typeDefinitions, methodRepository, methodInstances),
                     new TypeNameRoots(typeDefinitions, methodRepository, methodInstances)),

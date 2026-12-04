@@ -100,13 +100,31 @@ public sealed class TypeErasureCompilationTests
         using var assets = TestAssets.Create();
         var assembly = assets.CompileSource("GenericMethodServiceFixture", """
             using System;
+            using System.Runtime.CompilerServices;
 
             namespace Microsoft.Extensions.DependencyInjection
             {
                 // The shape a container's GetRequiredService<T> has, which the compiler reads as a service request.
                 public static class ServiceProviderServiceExtensions
                 {
-                    public static T GetRequiredService<T>() => default!;
+                    private static int _calls;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static T GetRequiredService<T>()
+                    {
+                        _calls++;
+                        return default!;
+                    }
+                }
+
+                public static class ServiceDescriptor
+                {
+                    private static int _registered;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static object Singleton(Type service, Type implementation)
+                    {
+                        _registered++;
+                        return new object();
+                    }
                 }
             }
 
@@ -131,9 +149,13 @@ public sealed class TypeErasureCompilationTests
                     public static int Run(int input)
                     {
                         Register<Foo>();
-                        // No code names Service<Foo>; the compiler closes Service<> over the used IService<Foo>.
+                        object registration = Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+                            .Singleton(typeof(IService<>), typeof(Service<>));
+                        // No code names Service<Foo>; the compiler closes the registered Service<> over IService<Foo>.
                         Type made = typeof(Service<>).MakeGenericType(_service.GetGenericArguments());
-                        return made != typeof(Service<>) && _service.IsAssignableFrom(made) ? input + 1 : input;
+                        return registration is not null && made != typeof(Service<>) && _service.IsAssignableFrom(made)
+                            ? input + 1
+                            : input;
                     }
                 }
             }

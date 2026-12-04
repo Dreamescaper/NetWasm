@@ -45,15 +45,18 @@ internal sealed class MemberReachabilityExpander(
                 session.AddMethodDescriptor(accessor);
             }
         }
-        var usedTypes = session.State.RuntimeTypes
-            .Concat(session.State.AllocatedTypes)
-            // A service type asked for through an open registration is often only a member signature's type, as a
-            // component's ILogger<ComponentStatePersistenceManager> constructor parameter is.
-            .Concat(session.State.ConstructedTypes)
-            .Concat(session.State.MethodInstances.Values.Select(method => method.DeclaringType))
+        // Service targets are the types a container is actually asked for: the program's GetRequiredService<T> and
+        // registration calls, plus every reflected type's constructor parameters (DI resolves them as services). Not
+        // every constructed generic type: List<T> is not the service an IList<T> parameter asks for just because the
+        // program has both.
+        var serviceRequests = session.State.ServiceRequests.ToArray();
+        var reflectedTypes = session.State.RuntimeTypes
+            // A registration's implementation type is often only a generic method's type argument
+            // (ServiceDescriptor.Singleton<ILoggerFactory, LoggerFactory>()).
+            .Concat(session.State.MethodInstances.Values.SelectMany(method => method.MethodArguments))
             .ToArray();
         foreach (var (type, constructors) in openGenericImplementations.Read(
-            session.State.RuntimeTypeDefinitions.ToArray(), usedTypes, session.State.RuntimeTypes, session))
+            serviceRequests, reflectedTypes, session.State.OpenRegistrations, session))
         {
             session.AddRuntimeType(type);
             // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry

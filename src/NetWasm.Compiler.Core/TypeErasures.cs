@@ -39,9 +39,11 @@ public static class CliTypeErasures
             []);
     }
 
-    private static Configuration s_configuration = Configuration.Empty;
+    // The compile's configuration flows with its execution context: the compiler's worker tasks inherit it, and a
+    // test process running compiles in parallel keeps each one's erasure to itself.
+    private static readonly AsyncLocal<Configuration?> s_configuration = new();
 
-    private static Configuration Current => System.Threading.Volatile.Read(ref s_configuration);
+    private static Configuration Current => s_configuration.Value ?? Configuration.Empty;
 
     // Installs the erasure the type definitions in this compile ask for: a compile whose input has no NetWasmLogger
     // erases nothing.
@@ -57,7 +59,7 @@ public static class CliTypeErasures
             !byName.TryGetValue(LoggerFullName, out var logger) ||
             logger.GenericArity != 1)
         {
-            System.Threading.Volatile.Write(ref s_configuration, Configuration.Empty);
+            s_configuration.Value = Configuration.Empty;
             return;
         }
 
@@ -81,10 +83,10 @@ public static class CliTypeErasures
             // generated marker check to compare a candidate with it.
             rooted.Add(baseIdentity);
         }
-        System.Threading.Volatile.Write(ref s_configuration, new Configuration(
+        s_configuration.Value = new Configuration(
             definitions.ToImmutable(),
             markers.ToImmutable(),
-            rooted.ToImmutable()));
+            rooted.ToImmutable());
     }
 
     // The identities a compile must keep as Type objects: the stand-in, the erased open definition, and the marker

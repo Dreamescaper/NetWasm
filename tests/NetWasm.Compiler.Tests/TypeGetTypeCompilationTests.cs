@@ -90,6 +90,39 @@ public sealed class TypeGetTypeCompilationTests
     }
 
     [Fact]
+    public void NestedTypeInsideAnAssemblyQualifiedClosedGenericNameResolves()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("TypeGetTypeAssembly", """
+            using System;
+
+            namespace NestedName
+            {
+                public sealed class Outer { public sealed class Inner { } }
+                public sealed class Box<T> { }
+
+                public static class EntryPoint
+                {
+                    public static int Run(int input)
+                    {
+                        Type? box = Type.GetType(
+                            "NestedName.Box`1[[NestedName.Outer+Inner, TypeGetTypeAssembly]], TypeGetTypeAssembly");
+                        Type made = typeof(Box<>).MakeGenericType(typeof(Outer.Inner));
+                        return input + (box is not null && box == made ? 1 : 0);
+                    }
+                }
+            }
+            """);
+        var result = NetWasmCompiler.Compile(new CompilerOptions(
+            assembly, [assets.CoreLib], "NestedName.EntryPoint", "Run", [],
+            Optimization: FinalWasmOptimization.None));
+
+        CompilerTestSupport.ValidateWithNode(result.ApplicationModule, assets.Directory);
+        Assert.Equal(5 + 1, CompilerTestSupport.ExecuteWithStandardWasiNode(result.ApplicationModule,
+            assets.Directory, 5, WasmTarget.Wasm32, result.StaticDataEnd));
+    }
+
+    [Fact]
     public void UnresolvedConstantKeepsTheRunTimePath()
     {
         using var assets = TestAssets.Create();

@@ -11,7 +11,17 @@ namespace MudSample.NetWasm;
 public static partial class BlazorHost
 {
     [JSExport]
-    public static Task RunMain() => Main(null, []);
+    public static Task RunMain()
+    {
+        PreserveTypes(null);
+        return Main(null, []);
+    }
+
+    // The fixture's Type.GetType roots, which a fixture may need so the closed-world compiler keeps types Blazor
+    // resolves by name. It is public but in the sample assembly, so reach it the same way as Program.
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "Preserve")]
+    private static extern void PreserveTypes(
+        [UnsafeAccessorType("NetWasm.Logging.NetWasmTypeRoots, MudSample")] object? type);
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "<Main>$")]
     private static extern Task Main([UnsafeAccessorType("Program, MudSample")] object? program, string[] args);

@@ -1423,6 +1423,7 @@ public sealed class WholeProgramAnalyzerDirectTests
             IEnumerable<CliTypeIdentity> types) => [];
     }
 
+
     private sealed class FixedRuntimeIntrinsicTypeRootPlanner(RuntimeIntrinsicTypeRootPlan plan) :
         IRuntimeIntrinsicTypeRootPlanner
     {

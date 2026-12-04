@@ -192,7 +192,13 @@ public partial class Type
         {
             throw new ArgumentException("The number of generic arguments provided doesn't equal the arity of the generic type definition.", "instantiation");
         }
-        return FindConstructedType(SemanticTypeId, arguments) ?? throw NotInProgram();
+        // An erased generic definition closes to its non-generic stand-in, which the program already compiled: a
+        // closed-world container asks for instantiations the compiler could not enumerate.
+        if (HasFlag(RuntimeTypeFactsFlags.ErasedGenericDefinition))
+        {
+            return GetTypeFromSemanticId(RuntimeTypeTable.ErasedTarget(SemanticTypeId));
+        }
+        return FindConstructedType(SemanticTypeId, arguments) ?? throw NotInProgram(Instantiation(this, typeArguments));
     }
 
     // The instantiation of a generic definition the program uses with these type arguments, or null: the type table
@@ -250,11 +256,24 @@ public partial class Type
         return (kind & (RuntimeTypeFactsFlags.SzArray | RuntimeTypeFactsFlags.Array)) != 0 &&
             SharedArrays.Made(this, kind, rank, excluded) is { } made
             ? made
-            : throw NotInProgram();
+            : throw NotInProgram(FullName + ((kind & (RuntimeTypeFactsFlags.SzArray | RuntimeTypeFactsFlags.Array)) != 0
+                ? (rank <= 1 ? "[]" : "[" + new string(',', rank - 1) + "]")
+                : (kind & RuntimeTypeFactsFlags.ByReference) != 0 ? "&" : "*"));
     }
 
-    private static PlatformNotSupportedException NotInProgram() =>
-        new("The program does not use this type, and NetWasm cannot create types at run time.");
+    // The type MakeGenericType names, as Type.ToString writes it: Definition`1[Argument].
+    private static string Instantiation(Type definition, Type[] arguments)
+    {
+        var names = new string?[arguments.Length];
+        for (int index = 0; index < arguments.Length; index++)
+        {
+            names[index] = arguments[index].FullName ?? arguments[index].Name;
+        }
+        return (definition.FullName ?? definition.Name) + "[" + string.Join(",", names) + "]";
+    }
+
+    private static PlatformNotSupportedException NotInProgram(string type) =>
+        new("The program does not use " + type + ", and NetWasm cannot create types at run time.");
     public static Type MakeGenericMethodParameter(int position)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(position);

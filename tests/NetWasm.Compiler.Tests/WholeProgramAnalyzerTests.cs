@@ -130,6 +130,50 @@ public sealed class WholeProgramAnalyzerTests
     }
 
     [Fact]
+    public void ReachableDynamicDependencyRetainsMembersNamedBySignature()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("NamedDependency", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace NamedDependency;
+
+            public sealed class Component
+            {
+                public Component() { }
+                public int Count { get; set; }
+                public void Reset(int value) { }
+                public void Other() { }
+            }
+
+            public static class EntryPoint
+            {
+                [DynamicDependency(nameof(Component.Count), typeof(Component))]
+                [DynamicDependency("Reset(System.Int32)", typeof(Component))]
+                [DynamicDependency("#ctor()", typeof(Component))]
+                [DynamicDependency(nameof(Local))]
+                public static int Run(int input) => input;
+
+                public static int Local(int input) => input;
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "NamedDependency.EntryPoint", "Run");
+
+        var component = compilation.Snapshot.Types.Single(type => type.FullName == "NamedDependency.Component");
+        var entryPoint = compilation.Snapshot.Types.Single(type => type.FullName == "NamedDependency.EntryPoint");
+        var property = Assert.Single(program.PropertyDescriptors.Values);
+        Assert.Equal("Count", property.Definition.Name);
+        Assert.NotNull(property.Getter);
+        Assert.DoesNotContain(program.MethodDescriptors.Values, method => method.Definition.Name == "Other");
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == "Reset" && method.Definition.DeclaringType == component.Key);
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == ".ctor" && method.Definition.DeclaringType == component.Key);
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == "Local" && method.Definition.DeclaringType == entryPoint.Key);
+    }
+
+    [Fact]
     public void AnnotatedGenericParameterRetainsTheTypeArgumentsProperties()
     {
         using var assets = TestAssets.Create();
@@ -179,6 +223,75 @@ public sealed class WholeProgramAnalyzerTests
             Assert.NotNull(property.Getter);
             Assert.NotNull(property.Setter);
         });
+    }
+
+    [Fact]
+    public void OpenGenericDefinitionIsClosedOverTheTypesItsInstancesCanBeAskedFor()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("OpenGenerics", """
+            using System;
+            namespace OpenGenerics;
+
+            public interface ILogger<T> { }
+            public sealed class Logger<T> : ILogger<T> { public Logger() { } }
+            public sealed class Unrelated<T> { public Unrelated() { } }
+            public sealed class Foo { }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    // A registration names the open definition; a consumer asks for the closed service.
+                    Type implementation = typeof(Logger<>);
+                    Type unrelated = typeof(Unrelated<>);
+                    Type service = typeof(ILogger<Foo>);
+                    return input + implementation.GetHashCode() + unrelated.GetHashCode() + service.GetHashCode();
+                }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "OpenGenerics.EntryPoint", "Run");
+        Assert.Contains(program.RuntimeTypes, type => type.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            type.CanonicalName.Contains("Foo", StringComparison.Ordinal) && !type.CanonicalName.Contains("ILogger", StringComparison.Ordinal));
+        Assert.DoesNotContain(program.RuntimeTypes, type => type.CanonicalName.Contains("Unrelated`1<", StringComparison.Ordinal));
+        Assert.Contains(program.MethodDescriptors.Values, method => method.Definition.Name == ".ctor" &&
+            method.DeclaringType.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            !method.DeclaringType.CanonicalName.Contains("ILogger", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void OpenGenericImplementationClosesOverReflectedConstructorServiceTypes()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("OpenGenericsReflection", """
+            using System;
+            namespace OpenGenericsReflection;
+
+            public interface ILogger<T> { }
+            public sealed class Logger<T> : ILogger<T> { public Logger() { } }
+            public sealed class Service
+            {
+                public Service(ILogger<Service> logger) { }
+            }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    // The container reflects over the registered type's constructors; no code calls one or names
+                    // ILogger<Service> whole, as Blazor registers ComponentStatePersistenceManager and reflects
+                    // its ILogger<ComponentStatePersistenceManager> constructor parameter.
+                    Type implementation = typeof(Logger<>);
+                    Type service = typeof(Service);
+                    return input + implementation.GetHashCode() + service.GetHashCode();
+                }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "OpenGenericsReflection.EntryPoint", "Run");
+        Assert.Contains(program.RuntimeTypes, type => type.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            type.CanonicalName.Contains("Service", StringComparison.Ordinal));
     }
 
     [Fact]

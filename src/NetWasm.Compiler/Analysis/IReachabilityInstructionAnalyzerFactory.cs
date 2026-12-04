@@ -15,5 +15,6 @@ internal interface IReachabilityInstructionAnalyzerFactory
         ITypeOperandResolver typeOperands,
         IDispatchSiteKeyBuilder dispatchSiteKeys,
         IDelegateMethodClassifier delegateMethods,
-        IRuntimeIntrinsicRegistry intrinsics);
+        IRuntimeIntrinsicRegistry intrinsics,
+        ITypeNameConstantResolver? typeNames = null);
 }

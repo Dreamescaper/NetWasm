@@ -285,13 +285,22 @@ internal sealed class TypeRelationshipKeyResolver(
         }
     }
 
-    private string Key(CliTypeIdentity type) => type.Shape switch
+    private string Key(CliTypeIdentity type)
     {
-        CliTypeShape.SzArray or CliTypeShape.Array => ArrayKey,
-        CliTypeShape.Named or CliTypeShape.GenericInstantiation =>
-            DefinitionKey(typeDefinitions.ResolveTypeIdentity(type).Key),
-        _ => "identity:" + type.CanonicalName,
-    };
+        // A marker interface is filed by the base interface its implementations satisfy, as the classifier's rule
+        // compares them with that base: a candidate implementing ILogger must be considered for ILogger<T>.
+        if (CliTypeErasures.TryGetMarkerBase(type, out var markerBase))
+        {
+            return Key(markerBase);
+        }
+        return type.Shape switch
+        {
+            CliTypeShape.SzArray or CliTypeShape.Array => ArrayKey,
+            CliTypeShape.Named or CliTypeShape.GenericInstantiation =>
+                DefinitionKey(typeDefinitions.ResolveTypeIdentity(type).Key),
+            _ => "identity:" + type.CanonicalName,
+        };
+    }
 
     private static string DefinitionKey(EntityKey key) =>
         $"definition:{key.Assembly.Name}#{key.MetadataToken:x8}";

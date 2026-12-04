@@ -180,6 +180,14 @@ namespace System
         // GetElementType is reachable.
         internal static int ElementType(int typeId) => Related(typeId);
 
+        // A marker interface's base interface ID (ILogger<T>'s ILogger), which Type.IsAssignableFrom compares a
+        // candidate with; the compiler includes it wherever the marker flag is set. DeclaringType ignores it.
+        internal static int MarkerBase(int typeId) => Related(typeId);
+
+        // An erased generic definition's non-generic stand-in, which MakeGenericType returns for every instantiation;
+        // the compiler includes it wherever the erased flag is set. DeclaringType ignores it.
+        internal static int ErasedTarget(int typeId) => Related(typeId);
+
         // The type's related type: a nested type's declaring type, a generic parameter's owner, or an
         // array's, pointer's or by-reference type's element. 0 for none.
         private static int Related(int typeId)

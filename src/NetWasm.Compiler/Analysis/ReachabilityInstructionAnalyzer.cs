@@ -24,7 +24,8 @@ internal sealed class ReachabilityInstructionAnalyzer(
     IManagedCallSiteFactory managedCallSites,
     INativeCallbackDeclarationValidator nativeCallbacks,
     IDispatchReceiverBoundResolver receiverBounds,
-    IRuntimeIntrinsicRegistry intrinsics) : IReachabilityInstructionAnalyzer
+    IRuntimeIntrinsicRegistry intrinsics,
+    ITypeNameConstantResolver? typeNames = null) : IReachabilityInstructionAnalyzer
 {
     public ReachabilityInstructionAnalysis Analyze(ReachabilityInstructionRequest request)
     {
@@ -42,6 +43,7 @@ internal sealed class ReachabilityInstructionAnalyzer(
         var dispatches = ImmutableArray.CreateBuilder<ReachabilityDispatch>();
         var callableMethods = ImmutableArray.CreateBuilder<MethodInstanceModel>();
         var reachedNativeCallbacks = ImmutableArray.CreateBuilder<MethodInstanceModel>();
+        var typeNameRoots = ImmutableArray.CreateBuilder<CliTypeIdentity>();
         var callSites = ImmutableArray.CreateBuilder<ManagedCallSite>();
         var requiresTypeFacts = false;
         var requiresGenericArguments = false;
@@ -87,6 +89,17 @@ internal sealed class ReachabilityInstructionAnalyzer(
                     calledMethod,
                     typeOperands)
                     );
+                // A Type.GetType constant names a type the closed-world program may not otherwise use. The post-pass
+                // rewrites the call to the type token; this root keeps the type and its public constructors.
+                if (typeNames is not null && TypeGetTypeCall.IsTypeGetType(calledMethod) &&
+                    TypeGetTypeCall.TryGetConstantName(instructions, instructionIndex,
+                        calledMethod.Signature.ParameterTypes.Length, out var constantName) &&
+                    typeNames.Resolve(constantName, request.Method.Definition.Key.Assembly) is { } namedType)
+                {
+                    runtimeTypes.Add(namedType);
+                    constructedTypes.Add(namedType);
+                    typeNameRoots.Add(namedType);
+                }
             }
             // A retrieval of attributes on a Type known only at run time is answered after the closure, by a switch
             // that builds an array of its filter (RuntimeTypeAttributeQueryReducer): the array type is constructed
@@ -368,6 +381,7 @@ internal sealed class ReachabilityInstructionAnalyzer(
             RequiresAssemblyNames = requiresAssemblyNames,
             RequiresAssemblyEnumeration = requiresAssemblyEnumeration,
             NativeCallbacks = reachedNativeCallbacks.ToImmutable(),
+            TypeNameRoots = typeNameRoots.ToImmutable(),
         };
 
     }

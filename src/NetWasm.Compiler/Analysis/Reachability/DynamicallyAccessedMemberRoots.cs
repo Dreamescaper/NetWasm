@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection.Metadata;
 using NetWasm.Compiler.Core;
 using NetWasm.Compiler.Metadata;
 
@@ -17,7 +18,9 @@ namespace NetWasm.Compiler.Analysis.Reachability;
 // - [DynamicallyAccessedMembers] on a generic parameter of a reachable method or of its declaring type, for the closed
 //   type argument the instance has (OpenComponent<[DynamicallyAccessedMembers(All)] TComponent> keeps each component
 //   type's properties), and
-// - [DynamicDependency(DynamicallyAccessedMemberTypes, Type)] on a reachable method.
+// - [DynamicDependency(DynamicallyAccessedMemberTypes, Type)] on a reachable method, and the name-based forms
+//   [DynamicDependency(string memberSignature, Type)] and [DynamicDependency(string memberSignature)], whose
+//   type defaults to the attributed method's declaring type (Blazor keeps its JS interop entry points this way).
 //
 // The result is a method descriptor for each named member: one accessor of each property, which MemberDescriptorPlanner
 // extends to the property and both its accessors, and each constructor and method. A property is named by the flags
@@ -31,7 +34,7 @@ internal sealed class DynamicallyAccessedMemberRoots(
     IBaseTypeResolver baseTypes,
     IMethodRepository methodDefinitions,
     MemberAccessAttributeReader attributes,
-    ICustomAttributeValueDecoder values)
+    ICustomAttributeValueDecoder values) : IDynamicallyAccessedMemberRoots
 {
     private const string DependencyAttribute = "System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute";
     private const string AccessedMembersAttribute = "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute";
@@ -47,19 +50,25 @@ internal sealed class DynamicallyAccessedMemberRoots(
     private readonly ILookup<EntityKey, PropertyDefinitionModel> _properties = metadata.Assemblies
         .SelectMany(assembly => assembly.Properties.Values)
         .ToLookup(property => property.DeclaringType);
-    private readonly ConcurrentDictionary<EntityKey, ImmutableArray<(DynamicallyAccessedMemberTypes, CliTypeIdentity)>>
-        _dependencies = new();
+    private readonly ConcurrentDictionary<EntityKey, ImmutableArray<Dependency>> _dependencies = new();
     private readonly ConcurrentDictionary<EntityKey, ImmutableArray<DynamicallyAccessedMemberTypes>> _methodParameters = new();
     private readonly ConcurrentDictionary<EntityKey, ImmutableArray<DynamicallyAccessedMemberTypes>> _typeParameters = new();
     private readonly ConcurrentDictionary<(DynamicallyAccessedMemberTypes, CliTypeIdentity), ImmutableArray<MethodInstanceModel>>
         _accessors = new();
+    private readonly ConcurrentDictionary<(string, CliTypeIdentity), ImmutableArray<MethodInstanceModel>>
+        _namedAccessors = new();
 
     // One accessor of each property the reachable method instance names through its annotations.
     public IEnumerable<MethodInstanceModel> Read(MethodInstanceModel method)
     {
-        foreach (var (flags, type) in Dependencies(method.Definition))
+        foreach (var dependency in Dependencies(method.Definition))
         {
-            foreach (var accessor in Accessors(flags, type))
+            // A name-based dependency without a type names a member of the attributed method's own declaring type.
+            var type = dependency.Type ?? method.DeclaringType;
+            var accessors = dependency.Name is { } name
+                ? NamedAccessors(name, type)
+                : Accessors(dependency.Flags, type);
+            foreach (var accessor in accessors)
             {
                 yield return accessor;
             }
@@ -83,12 +92,27 @@ internal sealed class DynamicallyAccessedMemberRoots(
         }
     }
 
-    private ImmutableArray<(DynamicallyAccessedMemberTypes, CliTypeIdentity)> Dependencies(MethodDefinitionModel method) =>
+    private ImmutableArray<Dependency> Dependencies(MethodDefinitionModel method) =>
         _dependencies.GetOrAdd(method.Key, _ => [.. attributes.ReadMethod(method, DependencyAttribute)
             .Where(attribute => attribute.AttributeType.FullName == DependencyAttribute)
             .Select(attribute => values.Decode(attribute).FixedArguments)
-            .Where(arguments => arguments.Length == 2 && arguments[0].Value is int && arguments[1].Value is CliTypeIdentity)
-            .Select(arguments => ((DynamicallyAccessedMemberTypes)(int)arguments[0].Value!, (CliTypeIdentity)arguments[1].Value!))]);
+            .Select(Parse)
+            .Where(dependency => dependency is not null)
+            .Select(dependency => dependency!.Value)]);
+
+    // The flags form names members by kind; the name forms name one member, optionally with a parameter list whose
+    // count narrows the overloads and whose type is the annotated type when the attribute has none. A dependency of
+    // none of these shapes is ignored, as the runtime attribute reader would reject it.
+    private static Dependency? Parse(ImmutableArray<CustomAttributeTypedArgument<CliTypeIdentity>> arguments) => arguments switch
+    {
+        [{ Value: int flags }, { Value: CliTypeIdentity type }] => new((DynamicallyAccessedMemberTypes)flags, null, type),
+        [{ Value: string name }, { Value: CliTypeIdentity type }] => new(default, name, type),
+        [{ Value: string name }] => new(default, name, null),
+        _ => null,
+    };
+
+    private readonly record struct Dependency(
+        DynamicallyAccessedMemberTypes Flags, string? Name, CliTypeIdentity? Type);
 
     private ImmutableArray<DynamicallyAccessedMemberTypes> MethodParameters(MethodDefinitionModel method) =>
         _methodParameters.GetOrAdd(method.Key, _ => Flags(attributes.ReadMethodGenericParameters(method, AccessedMembersAttribute)));
@@ -127,6 +151,79 @@ internal sealed class DynamicallyAccessedMemberRoots(
             return [];
         }
         return _accessors.GetOrAdd((members, type), _ => [.. Resolve(members, type)]);
+    }
+
+    private ImmutableArray<MethodInstanceModel> NamedAccessors(string signature, CliTypeIdentity type)
+    {
+        // An open generic definition has no members to instantiate, as for the flags form.
+        if (type.ContainsGenericParameters ||
+            type.Shape is not (CliTypeShape.Named or CliTypeShape.GenericInstantiation) ||
+            definitions.ResolveTypeIdentity(type).GenericArity != (type.TypeArguments.IsDefault ? 0 : type.TypeArguments.Length))
+        {
+            return [];
+        }
+        var (name, parameterCount) = ParseSignature(signature);
+        return _namedAccessors.GetOrAdd((signature, type), _ => [.. ResolveNamed(name, parameterCount, type)]);
+    }
+
+    // A member signature is a name, optionally followed by its parameter list: "Name(T1,T2)". #ctor names the
+    // constructors. The list is only a count here, so an overload with another parameter type of that count is kept
+    // too, as a loose match ILLink's trimming would refine.
+    private static (string Name, int? ParameterCount) ParseSignature(string signature)
+    {
+        var open = signature.IndexOf('(');
+        if (open < 0)
+        {
+            return (signature.Trim(), null);
+        }
+        var close = signature.LastIndexOf(')');
+        var parameters = signature[(open + 1)..(close > open ? close : signature.Length)].Trim();
+        var count = parameters.Length == 0 ? 0 : parameters.Count(character => character == ',') + 1;
+        return (signature[..open].Trim(), count);
+    }
+
+    private IEnumerable<MethodInstanceModel> ResolveNamed(string name, int? parameterCount, CliTypeIdentity type)
+    {
+        for (CliTypeIdentity? owner = type; owner is not null; owner = baseTypes.Resolve(owner))
+        {
+            var context = new CliGenericContext(owner.TypeArguments, []);
+            var declaration = definitions.ResolveTypeIdentity(owner);
+            foreach (var key in declaration.Methods)
+            {
+                var method = methodDefinitions.GetMethod(key);
+                if (method.GenericArity != 0 || method.Name == ".cctor")
+                {
+                    continue;
+                }
+                var matches = name == "#ctor"
+                    ? owner == type && method.Name == ".ctor" && !method.IsStatic
+                    : method.Name == name && method.Name != ".ctor" && (owner == type || !method.IsPrivate);
+                if (!matches || parameterCount is { } count && method.Signature.ParameterTypes.Length != count)
+                {
+                    continue;
+                }
+                yield return methods.ResolveMethodInstance(key.Assembly, key.MetadataToken, method.Name, 0, context);
+            }
+            if (name == "#ctor")
+            {
+                continue;
+            }
+            foreach (var property in _properties[declaration.Key])
+            {
+                if (property.Name != name)
+                {
+                    continue;
+                }
+                if ((Accessor(property.Getter) ?? Accessor(property.Setter)) is { } accessor)
+                {
+                    yield return accessor;
+                }
+
+                MethodInstanceModel? Accessor(EntityKey? key) => key is { } entity
+                    ? methods.ResolveMethodInstance(entity.Assembly, entity.MetadataToken, property.Name, 0, context)
+                    : null;
+            }
+        }
     }
 
     private IEnumerable<MethodInstanceModel> Resolve(DynamicallyAccessedMemberTypes members, CliTypeIdentity type)

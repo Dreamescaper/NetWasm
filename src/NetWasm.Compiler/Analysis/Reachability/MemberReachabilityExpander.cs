@@ -21,7 +21,10 @@ internal sealed class MemberReachabilityExpander(
     IMemberExecutionPlanner memberExecutions,
     IDispatchTargetResolver dispatchTargets,
     IDispatchTargetBodyClassifier dispatchTargetBodies,
-    DynamicallyAccessedMemberRoots accessedMembers) : IMemberReachabilityExpander
+    IDynamicallyAccessedMemberRoots accessedMembers,
+    IOpenGenericImplementationRoots openGenericImplementations,
+    IErasedTypeRoots erasedTypes,
+    ITypeNameRoots typeNameRoots) : IMemberReachabilityExpander
 {
     private readonly IMemberDescriptorPlanner _memberDescriptors = memberDescriptors ??
         throw new ArgumentNullException(nameof(memberDescriptors));
@@ -40,6 +43,45 @@ internal sealed class MemberReachabilityExpander(
             foreach (var accessor in accessedMembers.Read(method))
             {
                 session.AddMethodDescriptor(accessor);
+            }
+        }
+        var usedTypes = session.State.RuntimeTypes
+            .Concat(session.State.AllocatedTypes)
+            // A service type asked for through an open registration is often only a member signature's type, as a
+            // component's ILogger<ComponentStatePersistenceManager> constructor parameter is.
+            .Concat(session.State.ConstructedTypes)
+            .Concat(session.State.MethodInstances.Values.Select(method => method.DeclaringType))
+            .ToArray();
+        foreach (var (type, constructors) in openGenericImplementations.Read(
+            session.State.RuntimeTypeDefinitions.ToArray(), usedTypes, session.State.RuntimeTypes, session))
+        {
+            session.AddRuntimeType(type);
+            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
+            // come from the constructed set as well.
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
+            }
+        }
+        foreach (var (type, constructors) in erasedTypes.Read())
+        {
+            session.AddRuntimeType(type);
+            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
+            // come from the constructed set as well.
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
+            }
+        }
+        foreach (var (type, constructors) in typeNameRoots.Read(session.State.TypeNameRoots))
+        {
+            session.AddRuntimeType(type);
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
             }
         }
         var memberDescriptorPlan = _memberDescriptors.Build(

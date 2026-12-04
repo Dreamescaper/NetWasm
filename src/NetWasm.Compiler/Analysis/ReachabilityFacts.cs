@@ -44,6 +44,9 @@ internal sealed record ReachabilityInstructionAnalysis(
 
     public ImmutableArray<MethodInstanceModel> NativeCallbacks { get; init; } = [];
 
+    // The types a reached Type.GetType names by constant string, rooted with their public constructors.
+    public ImmutableArray<CliTypeIdentity> TypeNameRoots { get; init; } = [];
+
     public bool RequiresTypeFacts { get; init; }
 
     public bool RequiresGenericArguments { get; init; }

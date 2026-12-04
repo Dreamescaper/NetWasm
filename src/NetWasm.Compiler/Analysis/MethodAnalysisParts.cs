@@ -128,6 +128,8 @@ internal sealed class MethodAnalysisParts
             delegateTypeRecognizer);
         var calls = factories.CalledMethods.Create(methodRepository, methodInstances, symbols);
         var types = factories.TypeOperands.Create(typeIdentities);
+        var typeNames = new TypeNameConstantResolver(metadata, typeDefinitions, typeIdentities,
+            typeFinder.FindType("System.Type").Key.Assembly);
         var instructionAnalyzer = factories.InstructionAnalyzers.Create(
             typeFinder,
             typeIdentities,
@@ -135,7 +137,8 @@ internal sealed class MethodAnalysisParts
             types,
             factories.DispatchSiteKeys,
             delegateMethodClassifier,
-            intrinsics);
+            intrinsics,
+            typeNames);
         var specializer = factories.Specializers.Create(
             typeDefinitions,
             typeRepository,

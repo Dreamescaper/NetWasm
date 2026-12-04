@@ -35,6 +35,9 @@ internal sealed class ReachabilityLedger
         ImmutableDictionary.CreateBuilder<string, MethodInstanceModel>(StringComparer.Ordinal);
     internal ImmutableHashSet<CliTypeIdentity>.Builder ConstructedTypes { get; } =
         ImmutableHashSet.CreateBuilder<CliTypeIdentity>();
+    // Types a reached Type.GetType names by constant string; their constructors are rooted for reflection.
+    internal ImmutableHashSet<CliTypeIdentity>.Builder TypeNameRoots { get; } =
+        ImmutableHashSet.CreateBuilder<CliTypeIdentity>();
     internal ImmutableHashSet<EntityKey>.Builder RuntimeTypeDefinitions { get; } =
         ImmutableHashSet.CreateBuilder<EntityKey>();
     internal ImmutableDictionary<string, FieldInstanceModel>.Builder ConstructedFields { get; } =

@@ -27,6 +27,10 @@ internal enum RuntimeTypeFactsFlags
     GenericTypeParameter = 1 << 14,
     GenericMethodParameter = 1 << 15,
     ByRefLike = 1 << 16,
+    // An erased generic definition's non-generic stand-in: MakeGenericType on it returns it.
+    ErasedGenericDefinition = 1 << 21,
+    // A marker interface any implementation of its base interface satisfies (ILogger<T> and ILogger).
+    MarkerInterface = 1 << 22,
     TypeDefinition = 1 << 23,
     // No type is both a pointer and a by-reference type, so the two together mark a function pointer type, which the
     // word has no bit of its own for; its rank field is 1 when its calling convention is unmanaged.
@@ -167,6 +171,14 @@ internal static class RuntimeTypeFactsEncoding
         if (identity.Shape is CliTypeShape.Named or CliTypeShape.Primitive)
         {
             flags |= RuntimeTypeFactsFlags.TypeDefinition;
+        }
+        if (identity.Shape == CliTypeShape.Named && CliTypeErasures.IsErasedDefinition(identity))
+        {
+            flags |= RuntimeTypeFactsFlags.ErasedGenericDefinition;
+        }
+        if (CliTypeErasures.TryGetMarkerBase(identity, out _))
+        {
+            flags |= RuntimeTypeFactsFlags.MarkerInterface;
         }
         return flags;
     }

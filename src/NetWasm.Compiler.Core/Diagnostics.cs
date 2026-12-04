@@ -44,6 +44,9 @@ public enum DiagnosticCode
     // only at run time, its target is a member other than a type, or a delegate, a function pointer or a method handle
     // hides its arguments.
     UnplannedAttributeQuery = 1019,
+    // A warning: a reached Type.GetType names a constant string the compiler could not resolve, so the call keeps
+    // its run-time lookup and returns null or throws TypeLoadException as throwOnError says.
+    UnresolvedTypeName = 1020,
     GenericExpansion = 2001,
 }
 

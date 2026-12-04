@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Zion Sati and NetWasm contributors (https://github.com/zion-sati/NetWasm).
+# SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
+#
+# Runs MudBlazor's WebAssembly template on NetWasm in Chromium, with Blazor's own blazor.webassembly.js: the template
+# (retargeted to net11.0 for Blazor's out-of-process renderer) is built by the .NET SDK, its assemblies are compiled by
+# this repository's NetWasm compiler into a JsModule, and NetWasm's dotnet.js in _framework hosts it for Blazor.
+#
+# Needs this repository's Release builds of NetWasm.Compiler.Cli (net10.0), NetWasm.CoreLib,
+# src/libraries/System.Text.Encodings.Web and NetWasm.App.Ref's facades (its NetWasmAppRefGenerateFrameworkFacades
+# target), network access for NuGet and MudBlazor's template, and the repository's npm packages (Playwright).
+set -euo pipefail
+
+fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$fixture/../../.." && pwd)"
+work="${MUDBLAZOR_WORK:-$(mktemp -d)}"
+mkdir -p "$work"
+echo "work directory: $work"
+
+# 1. MudBlazor's template, as `dotnet new mudblazorwasm` writes it, on net11.0.
+if [[ ! -f "$work/MudSample/MudSample.csproj" ]]; then
+    dotnet new install MudBlazor.Templates::4.4.0 --debug:custom-hive "$work/hive"
+    dotnet new mudblazorwasm -n MudSample -o "$work/MudSample" --no-restore --debug:custom-hive "$work/hive"
+    sed -i 's|<TargetFramework>net10.0</TargetFramework>|<TargetFramework>net11.0</TargetFramework>|; s|Version="10.\*"|Version="11.0.0"|g' \
+        "$work/MudSample/MudSample.csproj"
+fi
+# The non-generic logger the compiler erases Logger<T> to. The sample builds it with the SDK, so it references the
+# logging abstractions naturally (CoreLib cannot).
+cp "$fixture/NetWasmLogger.cs" "$work/MudSample/NetWasmLogger.cs"
+dotnet publish "$work/MudSample/MudSample.csproj" -c Release -o "$work/MudSample/publish"
+
+# 2. The template's assemblies as a NetWasm JsModule, compiled by this repository's nwc.
+rm -rf "$work/host"
+cp -r "$fixture/host" "$work/host"
+cat > "$work/host/nwc" <<NWC
+#!/usr/bin/env bash
+exec "$(command -v dotnet)" "$repo/src/NetWasm.Compiler.Cli/bin/Release/net10.0/nwc.dll" "\$@"
+NWC
+chmod +x "$work/host/nwc"
+dotnet publish "$work/host/MudSample.NetWasm.csproj" -c Release -o "$work/host/publish" \
+    "-p:MudSampleBin=$work/MudSample/bin/Release/net11.0" "-p:NetWasmRepository=$repo/" \
+    "-p:NetWasmCompilerPath=$work/host/nwc"
+python3 "$fixture/patch-bundle.py" "$work/host/publish/browser"
+
+# 3. The site: the template's published wwwroot, the NetWasm deployment, and NetWasm's dotnet.js.
+site="$work/site"
+rm -rf "$site"
+cp -r "$work/MudSample/publish/wwwroot" "$site"
+rm -f "$site"/_framework/dotnet.*.js* "$site"/_framework/*.wasm* "$site"/_framework/icudt* \
+    "$site"/index.html.br "$site"/index.html.gz
+cp -r "$work/host/publish/browser" "$site/browser"
+cp "$fixture/host/dotnet.netwasm.js" "$site/_framework/dotnet.js"
+# Blazor imports ./_framework/dotnet.js through the page's import map, with the .NET runtime's integrity.
+python3 - "$site/index.html" <<'PY'
+import re, sys
+from pathlib import Path
+page = Path(sys.argv[1])
+html = re.sub(r'<script type="importmap">.*?</script>', '', page.read_text(), flags=re.S)
+page.write_text(re.sub(r'\s*<link href="_framework/dotnet\.[^"]*" rel="preload"[^>]*/>', '', html))
+PY
+
+# 4. Chromium: the home page renders, and the Counter page counts.
+mkdir -p "$work/screenshots"
+node "$fixture/serve-and-test.mjs" "$site" "$work/screenshots"

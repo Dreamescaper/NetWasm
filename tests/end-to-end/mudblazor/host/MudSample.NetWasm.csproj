@@ -1,0 +1,39 @@
+<Project Sdk="NetWasm.Sdk/0.16.0">
+  <!-- Runs the MudBlazor template's build output (MudSampleBin) as a NetWasm JsModule: Blazor's own
+       blazor.webassembly.js boots it through NetWasm's dotnet.js in _framework. run.sh passes MudSampleBin and
+       NetWasmCompilerPath; the compiler, CoreLib, libraries and facades are this repository's Release builds. -->
+  <PropertyGroup>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NetWasmPublishTarget>browser</NetWasmPublishTarget>
+    <!-- NetWasm has no reflection-based System.Text.Json resolver: interop JSON uses source-generated contexts. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <NetWasmRepository>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..'))</NetWasmRepository>
+  </PropertyGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="blazor-internal.mjs" Module="blazor-internal" />
+    <NetWasmEnvironmentVariable Include="__BLAZOR_WEBASSEMBLY_OUT_OF_PROCESS_RENDERER" Value="true" />
+  </ItemGroup>
+
+  <!-- The sample's assemblies join the NetWasm compile, not C#'s: they reference .NET 11. -->
+  <Target Name="AddMudSampleAssemblies" BeforeTargets="NetWasmSelectFrameworkAssemblies">
+    <ItemGroup>
+      <_MudSampleAssembly Include="$(MudSampleBin)/*.dll"
+                          Exclude="$(MudSampleBin)/System.*.dll;$(MudSampleBin)/mscorlib.dll;$(MudSampleBin)/netstandard.dll;$(MudSampleBin)/WindowsBase.dll;$(MudSampleBin)/Microsoft.VisualBasic*.dll;$(MudSampleBin)/Microsoft.Win32.*.dll" />
+      <ReferenceCopyLocalPaths Include="@(_MudSampleAssembly)" />
+      <!-- This repository's System.Text.Encodings.Web, which has the UrlEncoder Blazor's router reaches. -->
+      <NetWasmFrameworkAssembly Remove="@(NetWasmFrameworkAssembly)" Condition="'%(Filename)' == 'System.Text.Encodings.Web'" />
+      <NetWasmFrameworkAssembly Include="$(NetWasmRepository)src/libraries/System.Text.Encodings.Web/bin/Release/net10.0/System.Text.Encodings.Web.dll" />
+      <!-- This repository's facades, which forward CoreLib's newer types (ConstructorInvoker). -->
+      <_NetWasmMetadataFacadeReference Remove="@(_NetWasmMetadataFacadeReference)" />
+      <_NetWasmMetadataFacadeReference Include="$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/framework-facades/*.dll;$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/standard-facade/*.dll" />
+    </ItemGroup>
+    <PropertyGroup>
+      <NetWasmRuntimeCoreLibPath>$(NetWasmRepository)src/NetWasm.CoreLib/bin/Release/net10.0/NetWasm.CoreLib.dll</NetWasmRuntimeCoreLibPath>
+    </PropertyGroup>
+  </Target>
+</Project>

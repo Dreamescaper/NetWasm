@@ -18,14 +18,19 @@ let application;
 
 async function openApplication() {
   application ??= (async () => {
-    const { open } = await import(applicationModule);
-    const opened = await open({
-      environment: environmentVariables,
-      stdout: line => console.log(line),
-      stderr: line => console.error(line),
-    });
-    opened.failure.then(error => error && console.error("NetWasm application failed:", error));
-    return opened;
+    try {
+      const { open } = await import(applicationModule);
+      const opened = await open({
+        environment: environmentVariables,
+        stdout: line => console.log(line),
+        stderr: line => console.error(line),
+      });
+      opened.failure.then(error => error && console.error("NetWasm application failed:", error));
+      return opened;
+    } catch (error) {
+      console.error("NetWasm open failed:", error?.stack ?? error);
+      throw error;
+    }
   })();
   return application;
 }
@@ -48,7 +53,10 @@ const runtime = {
       return await opened.RunMain();
     } catch (error) {
       // Blazor logs only the message: report the managed exception's type and stack too.
-      if (error?.managed) console.error(`${error.managed.typeName}: ${error.managed.message}\n${error.managed.stackTrace ?? ""}`);
+      if (error?.managed) {
+        console.error(`${error.managed.typeName}: ${error.managed.message}\n${error.managed.stackTrace ?? ""}`);
+        console.error(`NetWasm managed record: ${JSON.stringify(error.managed)}`);
+      }
       throw error;
     }
   },

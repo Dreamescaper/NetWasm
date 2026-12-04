@@ -35,8 +35,10 @@ public abstract class MemberInfo : ICustomAttributeProvider
     public virtual System.Collections.Generic.IEnumerable<CustomAttributeData> CustomAttributes =>
         GetCustomAttributesData();
 
+    // The kept members' attributes are deployed as constructed Attributes (RuntimeTypeMembers); a member whose
+    // metadata was not kept reports none, as a trimmed application does, rather than failing the query.
     public virtual System.Collections.Generic.IList<CustomAttributeData> GetCustomAttributesData() =>
-        throw new PlatformNotSupportedException("Runtime custom attribute metadata is not deployed on NetWasm.");
+        RuntimeTypeMembers.AttributeData(this);
 
     public override bool Equals(object? value) => base.Equals(value);
 
@@ -206,7 +208,7 @@ public partial class ParameterInfo
         GetCustomAttributesData();
 
     public virtual System.Collections.Generic.IList<CustomAttributeData> GetCustomAttributesData() =>
-        throw new PlatformNotSupportedException("Runtime custom attribute metadata is not deployed on NetWasm.");
+        Array.Empty<CustomAttributeData>();
 
     public virtual Type ParameterType => ClassImpl!;
 }
@@ -512,6 +514,8 @@ internal sealed class RuntimeParameterInfo(int parameterTypeId, MethodBase? memb
     public override object[] GetCustomAttributes(bool inherit) => Own();
     public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
         RuntimeTypeMembers.Select(Own(), attributeType);
+    public override System.Collections.Generic.IList<CustomAttributeData> GetCustomAttributesData() =>
+        member is null ? Array.Empty<CustomAttributeData>() : RuntimeTypeMembers.AttributeData(Own());
     internal Attribute[] Own() => member is not null
         ? RuntimeTypeMembers.GetAttributes(member, position)
         : throw MissingMetadata();

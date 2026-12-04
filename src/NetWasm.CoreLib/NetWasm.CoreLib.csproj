@@ -115,6 +115,7 @@
     <Compile Include="Diagnostics/Debugger.cs" />
     <Compile Include="Diagnostics/Debugger.NativeAot.cs" />
     <Compile Include="Reflection/Pointer.cs" />
+    <Compile Include="Reflection/RuntimeCustomAttributeData.cs" />
     <Compile Include="Reflection/RuntimeReflectionExtensions.cs" />
     <Compile Include="Reflection/ReflectionContext.cs" />
     <Compile Include="Reflection/AssemblyNameProxy.cs" />

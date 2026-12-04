@@ -64,6 +64,26 @@ internal static class RuntimeTypeMembers
         _ => null,
     };
 
+    // The kept member's attributes as CustomAttributeData, for a query that inspects data rather than constructing
+    // attributes. A member whose metadata was not kept reports none.
+    internal static IList<CustomAttributeData> AttributeData(MemberInfo element)
+    {
+        Attribute[]? attributes = MemberAttributes(element);
+        return attributes is null || attributes.Length == 0
+            ? Array.Empty<CustomAttributeData>()
+            : AttributeData(attributes);
+    }
+
+    internal static IList<CustomAttributeData> AttributeData(Attribute[] attributes)
+    {
+        var data = new CustomAttributeData[attributes.Length];
+        for (int index = 0; index < attributes.Length; index++)
+        {
+            data[index] = new RuntimeCustomAttributeData(attributes[index]);
+        }
+        return data;
+    }
+
     private static PlatformNotSupportedException Unbuildable(string kind, string name) => new(
         "An attribute of " + kind + " '" + name + "' cannot be constructed on NetWasm.");
 

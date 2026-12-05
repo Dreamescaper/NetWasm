@@ -27,6 +27,24 @@ fi
 # The non-generic logger the compiler erases Logger<T> to. The sample builds it with the SDK, so it references the
 # logging abstractions naturally (CoreLib cannot).
 cp "$fixture/NetWasmLogger.cs" "$work/MudSample/NetWasmLogger.cs"
+# The fixture supplies source-generated metadata for MudBlazor's JS interop DTOs and inserts it into the runtime's
+# options after the host is built. Patch the template's Program.cs so the sample owns that hook.
+python3 - "$work/MudSample/Program.cs" <<'PY'
+import sys
+from pathlib import Path
+program = Path(sys.argv[1])
+text = program.read_text()
+if "NetWasmTypeRoots.ConfigureJson" not in text:
+    text = text.replace(
+        "await builder.Build().RunAsync();",
+        "var host = builder.Build();\n"
+        "NetWasm.Logging.NetWasmTypeRoots.ConfigureJson("
+        "host.Services.GetRequiredService<Microsoft.JSInterop.IJSRuntime>());\n"
+        "await host.RunAsync();")
+    if "using Microsoft.Extensions.DependencyInjection;" not in text:
+        text = "using Microsoft.Extensions.DependencyInjection;\n" + text
+    program.write_text(text)
+PY
 dotnet publish "$work/MudSample/MudSample.csproj" -c Release -o "$work/MudSample/publish"
 
 # 2. The template's assemblies as a NetWasm JsModule, compiled by this repository's nwc.

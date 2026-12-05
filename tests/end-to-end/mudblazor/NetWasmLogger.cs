@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
 
 using System;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.JSInterop;
 using Microsoft.Extensions.Logging;
+using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 
 namespace NetWasm.Logging;
 
@@ -21,11 +27,51 @@ public sealed class NetWasmLogger : ILogger
         _logger.Log(logLevel, eventId, state, exception, formatter);
 }
 
-// The Blazor renderer names some types as assembly-qualified strings and closes an open generic from one of them.
-// Each constant Type.GetType call is rewritten by the compiler into a type token and keeps that type alive; the
-// checks prove the root worked. RunMain calls Preserve once before Blazor starts.
+// MudBlazor passes DTOs such as ResizeOptions through JS interop. The browser runtime has no reflection JSON resolver,
+// so the sample supplies source-generated metadata for the interop types it uses and composes it ahead of the runtime's
+// interop resolver after the host is built.
+[JsonSourceGenerationOptions(
+    GenerationMode = JsonSourceGenerationMode.Metadata,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(MudBlazor.Services.ResizeOptions))]
+internal sealed partial class MudInteropJsonContext : JsonSerializerContext
+{
+}
+
+internal sealed class MudInteropResolver(IJsonTypeInfoResolver fallback) : IJsonTypeInfoResolver
+{
+    private readonly IJsonTypeInfoResolver _fallback = fallback;
+
+    private static readonly HashSet<Type> ContextTypes =
+    [
+        typeof(MudBlazor.Services.ResizeOptions),
+        typeof(MudBlazor.Breakpoint),
+        typeof(Dictionary<MudBlazor.Breakpoint, int>),
+        typeof(int),
+        typeof(bool),
+    ];
+
+    public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options) =>
+        ContextTypes.Contains(type)
+            ? MudInteropJsonContext.Default.GetTypeInfo(type)
+            : _fallback.GetTypeInfo(type, options);
+}
+
 public static class NetWasmTypeRoots
 {
+    public static void ConfigureJson(IJSRuntime runtime)
+    {
+        if (JsonRuntimeOptions(runtime) is { } options && options.TypeInfoResolver is { } fallback)
+        {
+            options.TypeInfoResolver = new MudInteropResolver(fallback);
+        }
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_JsonSerializerOptions")]
+    private static extern JsonSerializerOptions JsonRuntimeOptions(
+        [UnsafeAccessorType("Microsoft.JSInterop.JSRuntime, Microsoft.JSInterop")] object runtime);
+
     public static void Preserve()
     {
         if (Type.GetType("Microsoft.JSInterop.Infrastructure.DotNetObjectReferenceJsonConverter`1[" +

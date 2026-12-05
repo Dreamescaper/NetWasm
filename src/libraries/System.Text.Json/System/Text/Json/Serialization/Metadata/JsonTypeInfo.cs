@@ -1401,6 +1401,7 @@ namespace System.Text.Json.Serialization.Metadata
 #else
             JsonConverter converter = DefaultJsonTypeInfoResolver.GetConverterForType(type, options, resolveJsonConverterAttribute: false);
             return CreateJsonTypeInfo(type, converter, options);
+#endif
         }
 
         [RequiresUnreferencedCode(MetadataFactoryRequiresUnreferencedCode)]

@@ -1790,7 +1790,6 @@
     <Compile Include="Diagnostics/Contracts/ContractException.cs" />
     <Compile Include="Diagnostics/Contracts/ContractFailedEventArgs.cs" />
     <Compile Include="Diagnostics/Contracts/Contracts.cs" />
-    <Compile Include="PlatformNotSupported/System.Reflection.Invokers.cs" />
     <Compile Include="PlatformNotSupported/Members.System.Activator.cs" />
     <Compile Include="PlatformNotSupported/Members.System.AggregateException.cs" />
     <Compile Include="PlatformNotSupported/Members.System.ArgumentException.cs" />

@@ -296,6 +296,7 @@
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonPropertyInfoOfT.cs" />
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonPropertyInfoValuesOfT.cs" />
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonTypeInfo.Cache.cs" />
+    <Compile Include="System/Text/Json/Serialization/Metadata/JsonBuiltInConverters.cs" />
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonTypeInfo.cs" />
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonTypeInfoKind.cs" />
     <Compile Include="System/Text/Json/Serialization/Metadata/JsonTypeInfoOfT.ReadHelper.cs" />

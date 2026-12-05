@@ -28,6 +28,11 @@
       <!-- This repository's System.Text.Encodings.Web, which has the UrlEncoder Blazor's router reaches. -->
       <NetWasmFrameworkAssembly Remove="@(NetWasmFrameworkAssembly)" Condition="'%(Filename)' == 'System.Text.Encodings.Web'" />
       <NetWasmFrameworkAssembly Include="$(NetWasmRepository)src/libraries/System.Text.Encodings.Web/bin/Release/net10.0/System.Text.Encodings.Web.dll" />
+      <!-- This repository's System.Text.Json, whose closed-world resolver supplies the primitive and object[] metadata
+           Blazor's JS interop needs; the app's net11 package copy has no reflection-free fallback. -->
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'System.Text.Json'" />
+      <NetWasmFrameworkAssembly Remove="@(NetWasmFrameworkAssembly)" Condition="'%(Filename)' == 'System.Text.Json'" />
+      <NetWasmFrameworkAssembly Include="$(NetWasmRepository)src/NetWasm.App.Runtime/bin/Release/net10.0/framework/System.Text.Json.dll" />
       <!-- This repository's facades, which forward CoreLib's newer types (ConstructorInvoker). -->
       <_NetWasmMetadataFacadeReference Remove="@(_NetWasmMetadataFacadeReference)" />
       <_NetWasmMetadataFacadeReference Include="$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/framework-facades/*.dll;$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/standard-facade/*.dll" />

@@ -1393,10 +1393,18 @@ namespace System.Text.Json.Serialization.Metadata
 #if NETWASM
             // The converter is resolved from the configured list or the built-in simple types, exactly what the
             // public documentation promises, without the reflection resolver the closed-world profile omits.
-            JsonConverter converter = options.GetConverterFromListOrBuiltIn(type)
-                ?? throw new NotSupportedException(
+            if (options.GetConverterFromListOrBuiltIn(type) is not { } converter)
+            {
+                // A marker interface such as Microsoft.JSInterop.IJSVoidResult has no members and no converter. Its
+                // metadata only has to exist for the resolver chain; it is never the shape of a serialized value.
+                if (type.IsInterface && !type.IsGenericType && !type.ContainsGenericParameters)
+                {
+                    return new JsonTypeInfo<object>(JsonMetadataServices.ObjectConverter, options);
+                }
+                throw new NotSupportedException(
                     "NetWasm has no metadata for " + type +
                     ". Add it to a source-generated JsonSerializerContext.");
+            }
             return CreateJsonTypeInfo(type, converter, options);
 #else
             JsonConverter converter = DefaultJsonTypeInfoResolver.GetConverterForType(type, options, resolveJsonConverterAttribute: false);

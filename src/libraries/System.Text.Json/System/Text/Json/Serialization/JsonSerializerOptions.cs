@@ -1063,6 +1063,14 @@ namespace System.Text.Json
             {
                 if (info.Type != type)
                 {
+#if NETWASM
+                    // The marker-interface fallback above returns the object contract for an interface with no
+                    // members or converter; it is a resolver-chain placeholder, not a serialized value shape.
+                    if (type.IsInterface && !type.IsGenericType && info.Type == JsonTypeInfo.ObjectType)
+                    {
+                        return info;
+                    }
+#endif
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeNotCompatible(type, info.Type);
                 }
 

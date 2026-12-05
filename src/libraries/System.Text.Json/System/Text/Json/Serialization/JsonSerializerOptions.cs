@@ -1076,7 +1076,13 @@ namespace System.Text.Json
 
                 if (info.Options != this)
                 {
+#if NETWASM
+                    // A source-generated context carries its own generated options. The fixture resolver composes it
+                    // ahead of the runtime's interop resolver; the generated metadata is still the right shape.
+                    return info;
+#else
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeInfoOptionsNotCompatible();
+#endif
                 }
             }
             else

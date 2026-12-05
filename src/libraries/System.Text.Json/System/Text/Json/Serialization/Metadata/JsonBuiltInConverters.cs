@@ -31,6 +31,25 @@ namespace System.Text.Json.Serialization.Metadata
             if (type == typeof(byte[])) return JsonMetadataServices.ByteArrayConverter;
             if (type == typeof(Memory<byte>)) return JsonMetadataServices.MemoryByteConverter;
             if (type == typeof(ReadOnlyMemory<byte>)) return JsonMetadataServices.ReadOnlyMemoryByteConverter;
+            if (type == typeof(Guid)) return JsonMetadataServices.GuidConverter;
+            if (type == typeof(DateTime)) return JsonMetadataServices.DateTimeConverter;
+            if (type == typeof(DateTimeOffset)) return JsonMetadataServices.DateTimeOffsetConverter;
+            if (type == typeof(TimeSpan)) return JsonMetadataServices.TimeSpanConverter;
+            if (type == typeof(Uri)) return JsonMetadataServices.UriConverter;
+            if (type == typeof(Version)) return JsonMetadataServices.VersionConverter;
+#if NET
+            if (type == typeof(DateOnly)) return JsonMetadataServices.DateOnlyConverter;
+            if (type == typeof(TimeOnly)) return JsonMetadataServices.TimeOnlyConverter;
+            if (type == typeof(Half)) return JsonMetadataServices.HalfConverter;
+            if (type == typeof(Int128)) return JsonMetadataServices.Int128Converter;
+            if (type == typeof(UInt128)) return JsonMetadataServices.UInt128Converter;
+#endif
+#if NET11_0_OR_GREATER
+            if (type == typeof(System.Numerics.BFloat16)) return JsonMetadataServices.BFloat16Converter;
+            if (type == typeof(System.Numerics.Decimal32)) return JsonMetadataServices.Decimal32Converter;
+            if (type == typeof(System.Numerics.Decimal64)) return JsonMetadataServices.Decimal64Converter;
+            if (type == typeof(System.Numerics.Decimal128)) return JsonMetadataServices.Decimal128Converter;
+#endif
             if (type == typeof(JsonElement)) return JsonMetadataServices.JsonElementConverter;
             if (type == typeof(JsonDocument)) return JsonMetadataServices.JsonDocumentConverter;
             if (type == typeof(JsonNode)) return JsonMetadataServices.JsonNodeConverter;

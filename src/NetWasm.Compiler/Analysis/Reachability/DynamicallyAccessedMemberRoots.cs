@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Zion Sati and NetWasm contributors (https://github.com/zion-sati/NetWasm).
 // SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
 
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -78,6 +79,75 @@ internal sealed class DynamicallyAccessedMemberRoots(
         {
             yield return accessor;
         }
+    }
+
+    // The members a Type value must keep when it reaches this sink: the same resolution the generic-parameter and
+    // [DynamicDependency] forms use.
+    public ImmutableArray<MethodInstanceModel> Read(DynamicallyAccessedMemberTypes flags, CliTypeIdentity type) =>
+        Accessors(flags, type);
+
+    // Each method parameter's [DynamicallyAccessedMembers], in signature order (none is zero).
+    public ImmutableArray<DynamicallyAccessedMemberTypes> MethodParameterFlags(MethodInstanceModel method)
+    {
+        var parameters = attributes.ReadMethodParameters(method.Definition, AccessedMembersAttribute);
+        return parameters.IsDefaultOrEmpty
+            ? []
+            : [.. parameters.Select(Flags)];
+    }
+
+    public DynamicallyAccessedMemberTypes FieldFlags(FieldDefinitionModel field) =>
+        Flags(attributes.ReadField(field, AccessedMembersAttribute));
+
+    public DynamicallyAccessedMemberTypes PropertyMemberFlags(PropertyDefinitionModel property) =>
+        Flags(attributes.ReadProperty(property, AccessedMembersAttribute));
+
+    // The properties a type declares, for a reflective setter's Type-typed parameters (Blazor's component parameters).
+    public ImmutableArray<PropertyDefinitionModel> Properties(CliTypeIdentity type)
+    {
+        if (type.Shape is not (CliTypeShape.Named or CliTypeShape.GenericInstantiation) ||
+            type.ContainsGenericParameters)
+        {
+            return [];
+        }
+        var declaration = definitions.ResolveTypeIdentity(type);
+        return [.. _properties[declaration.Key]];
+    }
+
+    // A property's annotation applies to the Type value a reflective setter stores, so a call to the setter is a sink.
+    public DynamicallyAccessedMemberTypes SetterParameterFlags(EntityKey setter)
+    {
+        var properties = _propertiesBySetter.Value;
+        return properties.TryGetValue(setter, out var found) ? PropertyMemberFlags(found) : default;
+    }
+
+    private readonly Lazy<Dictionary<EntityKey, PropertyDefinitionModel>> _propertiesBySetter = new(() =>
+    {
+        var map = new Dictionary<EntityKey, PropertyDefinitionModel>();
+        foreach (var property in metadata.Assemblies.SelectMany(assembly => assembly.Properties.Values))
+        {
+            if (property.Setter is { } key)
+            {
+                map[key] = property;
+            }
+        }
+        return map;
+    });
+
+    private DynamicallyAccessedMemberTypes Flags(ImmutableArray<CustomAttributeDescriptor> attributes)
+    {
+        foreach (var attribute in attributes)
+        {
+            if (attribute.AttributeType.FullName != AccessedMembersAttribute)
+            {
+                continue;
+            }
+            var arguments = values.Decode(attribute).FixedArguments;
+            if (arguments.Length == 1 && arguments[0].Value is int value)
+            {
+                return (DynamicallyAccessedMemberTypes)value;
+            }
+        }
+        return default;
     }
 
     private IEnumerable<MethodInstanceModel> Arguments(ImmutableArray<DynamicallyAccessedMemberTypes> parameters,

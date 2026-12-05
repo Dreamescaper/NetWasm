@@ -1082,7 +1082,8 @@ public sealed class WholeProgramAnalyzerDirectTests
                 Make<MemberReachabilityExpander>(new MemberDescriptorPlanner(propertyAccessors),
                     new FixedMemberExecutionPlanner(MemberExecution), _dispatchTargets,
                     new DispatchTargetBodyClassifier(new NoRuntimeIntrinsics()),
-                    new NoDynamicallyAccessedMemberRoots(), new NoOpenGenericImplementationRoots(),
+                    new NoDynamicallyAccessedMemberRoots(), new NoTypeValueFlow(),
+                    new NoOpenGenericImplementationRoots(),
                     new NoErasedTypeRoots(), new NoTypeNameRoots()),
                 Make<TypeFactsReachabilityExpander>(
                     TypeFactsPlanner ?? new RuntimeTypeFactsClosurePlanner(baseTypes, typeDefinitions, typeIdentities,
@@ -1472,6 +1473,11 @@ public sealed class WholeProgramAnalyzerDirectTests
     private sealed class NoImplementedInterfaces : IImplementedInterfaceResolver
     {
         public ImmutableArray<CliTypeIdentity> GetInterfaces(CliTypeIdentity type) => [];
+    }
+
+    private sealed class NoTypeValueFlow : ITypeValueFlow
+    {
+        public IEnumerable<MethodInstanceModel> Read(ReachabilitySession session) => [];
     }
 
     private sealed class NoDynamicallyAccessedMemberRoots : IDynamicallyAccessedMemberRoots

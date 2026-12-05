@@ -335,6 +335,13 @@ internal sealed class WholeProgramAnalyzerFactory(
             symbols,
             relationships,
             baseTypes);
+        var accessedMemberRoots = new DynamicallyAccessedMemberRoots(metadata, typeDefinitions, methodInstances,
+            baseTypes, methodRepository,
+            new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities),
+            new CustomAttributeValueDecoderFactory().Create(metadata, typeDefinitions, typeIdentities,
+                methodInstances, typeFinder.FindType("System.Type").Key));
+        var typeValueFlow = new TypeValueFlowAnalyzer(methodBodies, calls, graphBuilders.Create(), fieldRepository,
+            typeDefinitions, typeIdentities, methodInstances, accessedMemberRoots);
         var receiverFlowServices = new ReceiverFlow.ReceiverFlowServices(calls, types, fieldRepository,
             delegateTypeRecognizer, dispatchSiteKeys, relationships, relationshipKeys, intrinsics,
             new ReceiverFlow.RuntimeWrittenFields(typeRepository),
@@ -424,10 +431,8 @@ internal sealed class WholeProgramAnalyzerFactory(
                         typeDefinitions),
                     dispatchTargetResolver,
                     new DispatchTargetBodyClassifier(intrinsics),
-                    new DynamicallyAccessedMemberRoots(metadata, typeDefinitions, methodInstances, baseTypes, methodRepository,
-                        new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities),
-                        new CustomAttributeValueDecoderFactory().Create(metadata, typeDefinitions, typeIdentities,
-                            methodInstances, typeFinder.FindType("System.Type").Key)),
+                    accessedMemberRoots,
+                    typeValueFlow,
                     new OpenGenericImplementationRoots(typeDefinitions, relationships, genericConstraints,
                         methodRepository, methodInstances),
                     new ErasedTypeRoots(typeDefinitions, methodRepository, methodInstances),

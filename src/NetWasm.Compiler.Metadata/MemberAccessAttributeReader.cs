@@ -34,6 +34,43 @@ public sealed class MemberAccessAttributeReader
             ? _reader.ReadGenericParameters(source, definition.GetGenericParameters(), attributeName)
             : [];
 
+    // The attributes of each method parameter, in signature order. A parameter without a metadata row has none.
+    public ImmutableArray<ImmutableArray<CustomAttributeDescriptor>> ReadMethodParameters(
+        MethodDefinitionModel method, string attributeName)
+    {
+        var count = method.Signature.ParameterTypes.Length;
+        if (_reader.Method(method.Key) is not var (source, definition))
+        {
+            return [];
+        }
+        var results = ImmutableArray.CreateBuilder<ImmutableArray<CustomAttributeDescriptor>>(count);
+        for (var index = 0; index < count; index++)
+        {
+            results.Add([]);
+        }
+        foreach (var handle in definition.GetParameters())
+        {
+            var parameter = source.Reader.GetParameter(handle);
+            var sequence = parameter.SequenceNumber;
+            if (sequence > 0 && sequence <= count)
+            {
+                results[sequence - 1] = _reader.Read(source, parameter.GetCustomAttributes(), attributeName);
+            }
+        }
+        return results.MoveToImmutable();
+    }
+
+    // The attributes of a field or property definition.
+    public ImmutableArray<CustomAttributeDescriptor> ReadField(FieldDefinitionModel field, string attributeName) =>
+        _reader.Field(field.Key) is var (source, definition)
+            ? _reader.Read(source, definition.GetCustomAttributes(), attributeName)
+            : [];
+
+    public ImmutableArray<CustomAttributeDescriptor> ReadProperty(PropertyDefinitionModel property, string attributeName) =>
+        _reader.Property(property.Key) is var (source, definition)
+            ? _reader.Read(source, definition.GetCustomAttributes(), attributeName)
+            : [];
+
     // The attributes of each generic parameter of the type, in parameter order.
     public ImmutableArray<ImmutableArray<CustomAttributeDescriptor>> ReadTypeGenericParameters(
         TypeDefinitionModel type, string attributeName)
@@ -65,6 +102,30 @@ public sealed class MemberAccessAttributeReader
                 return null;
             }
             return (source, source.Reader.GetMethodDefinition((MethodDefinitionHandle)handle));
+        }
+
+        public (MetadataAssemblySnapshot Source, FieldDefinition Definition)? Field(EntityKey key)
+        {
+            var handle = MetadataTokens.Handle(key.MetadataToken);
+            if (handle.IsNil || handle.Kind != HandleKind.FieldDefinition ||
+                !Sources.TryGetValue(key.Assembly, out var source) ||
+                MetadataTokens.GetRowNumber((FieldDefinitionHandle)handle) > source.Reader.FieldDefinitions.Count)
+            {
+                return null;
+            }
+            return (source, source.Reader.GetFieldDefinition((FieldDefinitionHandle)handle));
+        }
+
+        public (MetadataAssemblySnapshot Source, PropertyDefinition Definition)? Property(EntityKey key)
+        {
+            var handle = MetadataTokens.Handle(key.MetadataToken);
+            if (handle.IsNil || handle.Kind != HandleKind.PropertyDefinition ||
+                !Sources.TryGetValue(key.Assembly, out var source) ||
+                MetadataTokens.GetRowNumber((PropertyDefinitionHandle)handle) > source.Reader.PropertyDefinitions.Count)
+            {
+                return null;
+            }
+            return (source, source.Reader.GetPropertyDefinition((PropertyDefinitionHandle)handle));
         }
 
         public ImmutableArray<CustomAttributeDescriptor> Read(MetadataAssemblySnapshot source,

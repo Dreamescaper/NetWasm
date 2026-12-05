@@ -22,6 +22,7 @@ internal sealed class MemberReachabilityExpander(
     IDispatchTargetResolver dispatchTargets,
     IDispatchTargetBodyClassifier dispatchTargetBodies,
     IDynamicallyAccessedMemberRoots accessedMembers,
+    ITypeValueFlow typeValues,
     IOpenGenericImplementationRoots openGenericImplementations,
     IErasedTypeRoots erasedTypes,
     ITypeNameRoots typeNameRoots) : IMemberReachabilityExpander
@@ -34,16 +35,32 @@ internal sealed class MemberReachabilityExpander(
         throw new ArgumentNullException(nameof(dispatchTargets));
     private readonly IDispatchTargetBodyClassifier _dispatchTargetBodies = dispatchTargetBodies ??
         throw new ArgumentNullException(nameof(dispatchTargetBodies));
+    private readonly ITypeValueFlow _typeValues = typeValues ??
+        throw new ArgumentNullException(nameof(typeValues));
+    private readonly IDynamicallyAccessedMemberRoots _accessedMembers = accessedMembers ??
+        throw new ArgumentNullException(nameof(accessedMembers));
+    private readonly IOpenGenericImplementationRoots _openGenericImplementations = openGenericImplementations ??
+        throw new ArgumentNullException(nameof(openGenericImplementations));
+    private readonly IErasedTypeRoots _erasedTypes = erasedTypes ??
+        throw new ArgumentNullException(nameof(erasedTypes));
+    private readonly ITypeNameRoots _typeNameRoots = typeNameRoots ??
+        throw new ArgumentNullException(nameof(typeNameRoots));
 
     public void Expand(ReachabilitySession session)
     {
         ArgumentNullException.ThrowIfNull(session);
         foreach (var method in session.State.MethodInstances.Values)
         {
-            foreach (var accessor in accessedMembers.Read(method))
+            foreach (var accessor in _accessedMembers.Read(method))
             {
                 session.AddMethodDescriptor(accessor);
             }
+        }
+        // A Type value that reached [DynamicallyAccessedMembers] keeps the members the flags name, as ILLink's
+        // reflection dataflow does; those methods then follow their own dependencies on the next closure pass.
+        foreach (var root in _typeValues.Read(session))
+        {
+            session.AddMethodDescriptor(root);
         }
         // Service targets are the types a container is actually asked for: the program's GetRequiredService<T> and
         // registration calls, plus every reflected type's constructor parameters (DI resolves them as services). Not
@@ -55,7 +72,7 @@ internal sealed class MemberReachabilityExpander(
             // (ServiceDescriptor.Singleton<ILoggerFactory, LoggerFactory>()).
             .Concat(session.State.MethodInstances.Values.SelectMany(method => method.MethodArguments))
             .ToArray();
-        foreach (var (type, constructors) in openGenericImplementations.Read(
+        foreach (var (type, constructors) in _openGenericImplementations.Read(
             serviceRequests, reflectedTypes, session.State.OpenRegistrations, session))
         {
             session.AddRuntimeType(type);
@@ -67,7 +84,7 @@ internal sealed class MemberReachabilityExpander(
                 session.AddMethodDescriptor(constructor);
             }
         }
-        foreach (var (type, constructors) in erasedTypes.Read())
+        foreach (var (type, constructors) in _erasedTypes.Read())
         {
             session.AddRuntimeType(type);
             // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
@@ -78,7 +95,7 @@ internal sealed class MemberReachabilityExpander(
                 session.AddMethodDescriptor(constructor);
             }
         }
-        foreach (var (type, constructors) in typeNameRoots.Read(session.State.TypeNameRoots))
+        foreach (var (type, constructors) in _typeNameRoots.Read(session.State.TypeNameRoots))
         {
             session.AddRuntimeType(type);
             session.AddConstructedType(type);

@@ -256,10 +256,18 @@ public sealed class TypeValueFlowCompilationTests
 
                     public static int Run(int input)
                     {
-                        // The two paths carry different Type values; the join is Unknown, so neither member set is
-                        // kept merely because a Type flows here.
-                        Type type = input > 0 ? typeof(First) : typeof(Second);
-                        return input + Construct(type);
+                        // A non-constant name leaves Type.GetType on its runtime path, so the Type value is unknown to
+                        // the compiler and neither constructor is kept merely because a Type flows here.
+                        string name = input > 0 ? "TypeValueUnknownFixture.First" : "TypeValueUnknownFixture.Second";
+                        try
+                        {
+                            Type? type = Type.GetType(name);
+                            return input + (type is null ? 0 : Construct(type));
+                        }
+                        catch (Exception)
+                        {
+                            return input;
+                        }
                     }
                 }
             }
@@ -268,6 +276,10 @@ public sealed class TypeValueFlowCompilationTests
             assembly, [assets.CoreLib], "TypeValueUnknownFixture.EntryPoint", "Run", [],
             Optimization: FinalWasmOptimization.None));
 
+        Assert.DoesNotContain(result.Program.MethodDescriptors.Values, method =>
+            method.Definition.Name == ".ctor" &&
+            (method.DeclaringType.CanonicalName.Contains("TypeValueUnknownFixture.First") ||
+             method.DeclaringType.CanonicalName.Contains("TypeValueUnknownFixture.Second")));
         CompilerTestSupport.ValidateWithNode(result.ApplicationModule, assets.Directory);
         Assert.Equal(5, CompilerTestSupport.ExecuteWithStandardWasiNode(result.ApplicationModule,
             assets.Directory, 5, WasmTarget.Wasm32, result.StaticDataEnd));

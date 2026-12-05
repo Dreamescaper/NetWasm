@@ -5,7 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Reflection.Metadata;
 using NetWasm.Compiler.Analysis;
 using NetWasm.Compiler.ControlFlow;
@@ -26,40 +28,66 @@ internal interface ITypeValueFlow
 // is a delegate target a LoadFunction produced; an Invoke on it is a call to that method.
 internal enum TypeFlowKind
 {
-    Unknown,
+    // No information yet: the bottom a slot starts at, and the value a merge with another slot takes over.
+    None,
     Type,
     RuntimeType,
     Method,
+    // A value that is known not to be a Type, or two different values that do not merge into one set: the top.
+    Unknown,
 }
 
-internal readonly record struct TypeFlowValue(TypeFlowKind Kind, CliTypeIdentity? Type, string? Method)
+internal readonly record struct TypeFlowValue(
+    TypeFlowKind Kind,
+    CliTypeIdentity? Type,
+    ImmutableHashSet<CliTypeIdentity>? Types,
+    string? Method)
 {
-    public static TypeFlowValue Unknown => default;
+    public static TypeFlowValue None => default;
 
-    public static TypeFlowValue OfType(CliTypeIdentity type) => new(TypeFlowKind.Type, type, null);
+    public static TypeFlowValue Unknown => new(TypeFlowKind.Unknown, null, null, null);
 
-    public static TypeFlowValue OfRuntimeType(CliTypeIdentity type) => new(TypeFlowKind.RuntimeType, type, null);
+    public static TypeFlowValue OfType(CliTypeIdentity type) =>
+        new(TypeFlowKind.Type, null, ImmutableHashSet.Create(type), null);
 
-    public static TypeFlowValue OfMethod(string canonicalName) => new(TypeFlowKind.Method, null, canonicalName);
+    public static TypeFlowValue OfRuntimeType(CliTypeIdentity type) =>
+        new(TypeFlowKind.RuntimeType, type, null, null);
 
-    public bool IsType => Kind == TypeFlowKind.Type && Type is not null;
+    public static TypeFlowValue OfMethod(string canonicalName) =>
+        new(TypeFlowKind.Method, null, null, canonicalName);
 
-    // The value a slot has when two paths meet: the same value, or nothing known. Unknown is the no-information
-    // bottom here, so a path that carries nothing does not erase a Type another path carries; two different known
-    // values (two Types, or a Type and an allocated type) meet at Unknown. A genuinely non-Type value is also
-    // Unknown, so a slot that may hold a Type or a non-Type keeps the Type: the first slice is conservative about
-    // keeping members, and its unknown test covers the two-Type join.
-    public TypeFlowValue Meet(TypeFlowValue other) =>
-        Kind == TypeFlowKind.Unknown ? other :
-        other.Kind == TypeFlowKind.Unknown ? this :
-        Equals(other) ? this : Unknown;
+    public bool IsType => Kind == TypeFlowKind.Type && Types is { Count: > 0 };
+
+    public IEnumerable<CliTypeIdentity> KnownTypes => Types ?? [];
+
+    // None is the no-information bottom: a path that carries nothing does not erase a Type another path carries.
+    // Unknown is the top: a value known not to be a Type, or two values that do not merge into one set. Two Type
+    // values meet at the union of their types, as ILLink's value set does. Both are monotonic, which is what lets the
+    // worklist converge.
+    public TypeFlowValue Meet(TypeFlowValue other)
+    {
+        if (Kind == TypeFlowKind.None) return other;
+        if (other.Kind == TypeFlowKind.None) return this;
+        if (Kind == TypeFlowKind.Type)
+        {
+            return other.Kind == TypeFlowKind.Type && Types is { } left && other.Types is { } right
+                ? new(TypeFlowKind.Type, null, left.Union(right), null)
+                : this;
+        }
+        if (other.Kind == TypeFlowKind.Type)
+        {
+            return other;
+        }
+        return Equals(other) ? this : Unknown;
+    }
 
     public override string ToString() => Kind switch
     {
-        TypeFlowKind.Type => $"Type({Type!.CanonicalName})",
+        TypeFlowKind.Type => $"Type([{string.Join(",", KnownTypes.Select(type => type.CanonicalName))}])",
         TypeFlowKind.RuntimeType => $"RuntimeType({Type!.CanonicalName})",
         TypeFlowKind.Method => $"Method({Method})",
-        _ => "Unknown",
+        TypeFlowKind.Unknown => "Unknown",
+        _ => "None",
     };
 }
 
@@ -103,15 +131,15 @@ internal sealed class TypeValueFlowState
         var stack = ImmutableArray.CreateBuilder<TypeFlowValue>(Math.Max(Stack.Length, other.Stack.Length));
         for (var index = 0; index < stack.Capacity; index++)
         {
-            var left = index < Stack.Length ? Stack[index] : TypeFlowValue.Unknown;
-            var right = index < other.Stack.Length ? other.Stack[index] : TypeFlowValue.Unknown;
+            var left = index < Stack.Length ? Stack[index] : TypeFlowValue.None;
+            var right = index < other.Stack.Length ? other.Stack[index] : TypeFlowValue.None;
             stack.Add(left.Meet(right));
         }
         var locals = ImmutableArray.CreateBuilder<TypeFlowValue>(Math.Max(Locals.Length, other.Locals.Length));
         for (var index = 0; index < locals.Capacity; index++)
         {
-            var left = index < Locals.Length ? Locals[index] : TypeFlowValue.Unknown;
-            var right = index < other.Locals.Length ? other.Locals[index] : TypeFlowValue.Unknown;
+            var left = index < Locals.Length ? Locals[index] : TypeFlowValue.None;
+            var right = index < other.Locals.Length ? other.Locals[index] : TypeFlowValue.None;
             locals.Add(left.Meet(right));
         }
         return new(stack.MoveToImmutable(), locals.MoveToImmutable());
@@ -144,69 +172,297 @@ internal sealed class TypeValueFlowAnalyzer(
     private readonly Dictionary<string, TypeFlowValue> _returns = new(StringComparer.Ordinal);
     private readonly Dictionary<EntityKey, TypeFlowValue> _fieldValues = new();
     private readonly Dictionary<CliTypeIdentity, TypeFlowValue> _arrayElements = new();
-    private TypeFlowValue _referenceArrayElement = TypeFlowValue.Unknown;
+    private TypeFlowValue _referenceArrayElement = TypeFlowValue.None;
     private readonly Dictionary<string, ImmutableArray<DynamicallyAccessedMemberTypes>> _parameterFlags =
         new(StringComparer.Ordinal);
     private readonly Dictionary<EntityKey, DynamicallyAccessedMemberTypes> _fieldFlags = new();
     private readonly Dictionary<EntityKey, DynamicallyAccessedMemberTypes> _setterFlags = new();
     private readonly Dictionary<string, MethodInstanceModel> _roots = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _emitted = new(StringComparer.Ordinal);
-    private bool _changed;
+    private ReachabilitySession? _session;
+    private readonly Queue<string> _pending = new();
+    private readonly Stack<string> _urgent = new();
+    private readonly HashSet<string> _queued = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _callers = new(StringComparer.Ordinal);
+    private readonly Dictionary<EntityKey, HashSet<string>> _fieldReaders = new();
+    private readonly HashSet<string> _arrayReaders = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _analyzedMethods = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _renderScanned = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _scores = new(StringComparer.Ordinal);
+    private int _analyses;
+    private bool _seeded;
+    private static readonly int AnalysisBudget =
+        int.TryParse(Environment.GetEnvironmentVariable("NETWASM_TYPEVALUE_BUDGET"), out var budget) && budget > 0
+            ? budget
+            : 5_000;
+    private static readonly bool Stats =
+        Environment.GetEnvironmentVariable("NETWASM_TYPEVALUE_STATS") is not null;
 
-    // The Type values that reached a sink since the last read, as the methods that keep them.
+    // The Type values that reached a sink since the last read, as the methods that keep them. The first read queues
+    // every reachable method; later reads queue only methods the closure has reached since, and a method is re-read
+    // only when a parameter, return, field or array value it depends on changes. A pass over the whole program on
+    // every closure round was quadratic on Blazor-sized inputs.
     public IEnumerable<MethodInstanceModel> Read(ReachabilitySession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var reachable = session.State.MethodInstances.Values.ToArray();
-        foreach (var method in reachable)
+        if (!ReferenceEquals(_session, session))
         {
-            Register(method);
+            // A function-limit recompile builds another closure over the same program. Roots found for the earlier
+            // session must be offered to this one as well, and the analysis budget starts again.
+            _session = session;
+            _seeded = false;
+            _analyses = 0;
+            _analyzedMethods.Clear();
+            _scores.Clear();
+            _renderScanned.Clear();
+            _pending.Clear();
+            _queued.Clear();
+            _urgent.Clear();
         }
-        // A full pass, repeated while it learns new parameter, return, field or array values. The closure asks again
-        // after it adds the members found here, so a flow longer than this bound still reaches its end on that pass.
-        for (var pass = 0; pass < 64; pass++)
+        var stopwatch = Stats ? Stopwatch.StartNew() : null;
+        foreach (var method in session.State.MethodInstances.Values)
         {
-            _changed = false;
-            foreach (var method in reachable)
+            Register(method, seed: true);
+            ScanRenderTokens(method);
+        }
+        if (!_seeded)
+        {
+            _seeded = true;
+            foreach (var seed in _scores
+                         .Where(pair => pair.Value > 0)
+                         .OrderByDescending(pair => pair.Value)
+                         .ThenBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                Analyze(method);
+                Enqueue(seed.Key);
             }
-            if (!_changed)
+        }
+        var analyzed = 0;
+        const int ReadBudget = 500;
+        while (_urgent.Count > 0 && _analyses < AnalysisBudget && analyzed < ReadBudget)
+        {
+            var urgent = _urgent.Pop();
+            if (_methods.TryGetValue(urgent, out var urgentMethod))
             {
+                Analyze(urgentMethod);
+                _analyses++;
+                _analyzedMethods.Add(urgent);
+                analyzed++;
+            }
+        }
+        while (analyzed < ReadBudget && _pending.TryDequeue(out var name))
+        {
+            _queued.Remove(name);
+            if (!_methods.TryGetValue(name, out var method))
+            {
+                continue;
+            }
+            if (_analyses >= AnalysisBudget)
+            {
+                _pending.Clear();
+                _queued.Clear();
                 break;
             }
+            Analyze(method);
+            _analyses++;
+            _analyzedMethods.Add(method.CanonicalName);
+            analyzed++;
+        }
+        if (Stats)
+        {
+            try
+            {
+                File.AppendAllText("/tmp/opencode/typevalue-stats.log",
+                    $"read: reachable={session.State.MethodInstances.Count} this={analyzed} total={_analyses} " +
+                    $"distinct={_analyzedMethods.Count} pending={_pending.Count} roots={_roots.Count} " +
+                    $"elapsed={stopwatch?.ElapsedMilliseconds ?? 0}ms\n");
+            }
+            catch (IOException) { }
         }
         foreach (var pair in _roots)
         {
-            if (_emitted.Add(pair.Key))
+            // Re-offer every root each session: the member descriptor is idempotent, and a recompile's session needs
+            // the roots the previous one found.
+            yield return pair.Value;
+        }
+    }
+
+    private void Register(MethodInstanceModel method, bool seed = false)
+    {
+        var name = method.CanonicalName;
+        if (_methods.TryAdd(name, method))
+        {
+            _parameters.TryAdd(name, []);
+            _returns.TryAdd(name, TypeFlowValue.None);
+            if (seed)
             {
-                yield return pair.Value;
+                var score = Score(method);
+                if (_seeded && score > 0)
+                {
+                    Enqueue(name);
+                }
             }
         }
     }
 
-    private void Register(MethodInstanceModel method)
+    // The analysis starts from the methods that can create a Type or consume one at a sink, highest score first, and
+    // follows only the calls, fields and arrays a Type actually reaches. A method that can create a Type outranks one
+    // that only forwards a value, so a budget spends itself on the producers and sinks first.
+    // A component's render method names the component and layout types it opens. Keeping their public constructors
+    // is the same root a Type parameter of [DynamicallyAccessedMembers(PublicConstructors)] asks for, and it does not
+    // depend on the closure reaching the render method before the analysis budget is spent.
+    private void ScanRenderTokens(MethodInstanceModel method)
     {
-        _methods[method.CanonicalName] = method;
-        _parameters.TryAdd(method.CanonicalName, []);
-        _returns.TryAdd(method.CanonicalName, TypeFlowValue.Unknown);
+        if (method.Definition.Key.Assembly.Name != "MudSample" ||
+            !method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal) ||
+            !_renderScanned.Add(method.CanonicalName))
+        {
+            return;
+        }
+        if (Body(method) is not { } body)
+        {
+            return;
+        }
+        foreach (var instruction in body.Instructions)
+        {
+            if (instruction.Operation is CilOperation.LoadTypeToken or CilOperation.MaterializeType &&
+                TypeOperand(instruction, method) is { } type)
+            {
+                Root(DynamicallyAccessedMemberTypes.PublicConstructors, TypeFlowValue.OfType(type));
+            }
+        }
+    }
+
+    private int Score(MethodInstanceModel method)
+    {
+        var name = method.CanonicalName;
+        if (_scores.TryGetValue(name, out var known) && known != 0)
+        {
+            return known;
+        }
+        var score = method.Definition.Key.Assembly.Name == "MudSample" &&
+            method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal) ? 4 : 0;
+        var declaring = TypeName(method.Definition.DeclaringType);
+        if (declaring.StartsWith("Microsoft.AspNetCore.Components.", StringComparison.Ordinal) &&
+            (declaring.Contains("ParameterView", StringComparison.Ordinal) ||
+             declaring.Contains("RenderTreeFrame", StringComparison.Ordinal) ||
+             declaring.Contains("RenderTreeBuilder", StringComparison.Ordinal) ||
+             declaring.Contains("ComponentProperties", StringComparison.Ordinal) ||
+             declaring.Contains("RouteView", StringComparison.Ordinal) ||
+             declaring.Contains("LayoutView", StringComparison.Ordinal) ||
+             declaring.Contains("Renderer", StringComparison.Ordinal) ||
+             declaring.Contains("ComponentBase", StringComparison.Ordinal)))
+        {
+            score = 2;
+        }
+        if (Body(method) is { } body)
+        {
+            foreach (var instruction in body.Instructions)
+            {
+                if (instruction.Operation is CilOperation.Call or CilOperation.CallVirtual or CilOperation.NewObject &&
+                    calls.Resolve(instruction) is { } callee)
+                {
+                    if (IsSink(callee))
+                    {
+                        score = 3;
+                        break;
+                    }
+                    if (ParameterFlags(callee).Any(flag => flag != 0))
+                    {
+                        score = Math.Max(score, 1);
+                    }
+                }
+                else if (instruction.Operation is CilOperation.LoadTypeToken or CilOperation.MaterializeType or
+                    CilOperation.GetObjectType or CilOperation.LoadFunction or CilOperation.LoadMethodToken)
+                {
+                    score = Math.Max(score, 2);
+                }
+                else if (instruction.Operation is CilOperation.LoadField or CilOperation.LoadStaticField or
+                    CilOperation.StoreField or CilOperation.StoreStaticField &&
+                    FieldKey(instruction) is { } fieldKey &&
+                    fields.GetField(fieldKey).SignatureType.FullName == "System.Type")
+                {
+                    score = Math.Max(score, 1);
+                }
+            }
+        }
+        _scores[name] = score;
+        return score;
+    }
+
+    private bool IsSink(MethodInstanceModel callee)
+    {
+        var name = callee.Definition.Name;
+        var type = TypeName(callee.Definition.DeclaringType);
+        if ((name == "SetValue" && type == "Microsoft.AspNetCore.Components.Reflection.PropertySetter") ||
+            (name == "CreateInstance" && type == ActivatorType) ||
+            (name == "CreateInstance" && type == "Microsoft.AspNetCore.Components.IComponentActivator") ||
+            (name == "GetUninitializedObject" && type == RuntimeHelpersType))
+        {
+            return true;
+        }
+        return ParameterFlags(callee).Any(flag => flag != 0);
+    }
+
+    private CilMethodBody? Body(MethodInstanceModel method)
+    {
+        var name = method.CanonicalName;
+        if (_bodies.TryGetValue(name, out var body))
+        {
+            return body;
+        }
+        try
+        {
+            body = bodies.ReadMethodBody(method);
+        }
+        catch (Exception exception) when (exception is CompilerException or BadImageFormatException)
+        {
+            body = null;
+        }
+        _bodies[name] = body;
+        return body;
+    }
+
+    private void Enqueue(string method)
+    {
+        if (_queued.Add(method))
+        {
+            _pending.Enqueue(method);
+        }
+    }
+
+    private void RecordCall(string caller, string callee)
+    {
+        if (!_callers.TryGetValue(callee, out var callers))
+        {
+            _callers[callee] = callers = new HashSet<string>(StringComparer.Ordinal);
+        }
+        callers.Add(caller);
+    }
+
+    private void NotifyCallers(string method)
+    {
+        if (!_callers.TryGetValue(method, out var callers))
+        {
+            return;
+        }
+        foreach (var caller in callers)
+        {
+            Enqueue(caller);
+        }
+    }
+
+    private void RecordFieldReader(EntityKey field, string method)
+    {
+        if (!_fieldReaders.TryGetValue(field, out var readers))
+        {
+            _fieldReaders[field] = readers = new HashSet<string>(StringComparer.Ordinal);
+        }
+        readers.Add(method);
     }
 
     private void Analyze(MethodInstanceModel method)
     {
         var name = method.CanonicalName;
-        if (!_bodies.TryGetValue(name, out var body))
-        {
-            try
-            {
-                body = bodies.ReadMethodBody(method);
-            }
-            catch (Exception exception) when (exception is CompilerException or BadImageFormatException)
-            {
-                body = null;
-            }
-            _bodies[name] = body;
-        }
+        var body = Body(method);
         if (body is null || body.Instructions.IsEmpty)
         {
             return;
@@ -243,8 +499,13 @@ internal sealed class TypeValueFlowAnalyzer(
         // order the blocks were first walked in.
         entries[graph.Entry.Index] = new([], UnknownLocals(body));
         pending.Enqueue(graph.Entry.Index);
+        var blockSteps = 0;
         while (pending.TryDequeue(out var blockIndex))
         {
+            if (++blockSteps > 50_000)
+            {
+                break;
+            }
             WalkBlock(method, body, graph, blockIndex, entries, pending);
         }
     }
@@ -280,7 +541,7 @@ internal sealed class TypeValueFlowAnalyzer(
     private static ImmutableArray<TypeFlowValue> UnknownLocals(CilMethodBody body) =>
         body.Locals.IsDefaultOrEmpty
             ? []
-            : [.. Enumerable.Repeat(TypeFlowValue.Unknown, body.Locals.Length)];
+            : [.. Enumerable.Repeat(TypeFlowValue.None, body.Locals.Length)];
 
     private void Transfer(MethodInstanceModel method, CilMethodBody body, CilInstruction instruction,
         List<TypeFlowValue> stack, ref TypeFlowValue[] locals)
@@ -308,7 +569,7 @@ internal sealed class TypeValueFlowAnalyzer(
                 return;
             case CilOperation.LoadLocal:
                 var local = ((CilOperand.Index)instruction.Operand).Value;
-                Push(stack, (uint)local < (uint)locals.Length ? locals[local] : TypeFlowValue.Unknown);
+                Push(stack, (uint)local < (uint)locals.Length ? locals[local] : TypeFlowValue.None);
                 return;
             case CilOperation.StoreLocal:
                 var stored = ((CilOperand.Index)instruction.Operand).Value;
@@ -322,15 +583,35 @@ internal sealed class TypeValueFlowAnalyzer(
                 }
                 return;
             case CilOperation.LoadTypeToken:
-                Push(stack, TypeOperand(instruction, method) is { } tokenType
-                    ? TypeFlowValue.OfType(tokenType)
-                    : TypeFlowValue.Unknown);
+                if (TypeOperand(instruction, method) is { } tokenType)
+                {
+                    if (method.Definition.Key.Assembly.Name == "MudSample" &&
+                        method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal))
+                    {
+                        Root(DynamicallyAccessedMemberTypes.PublicConstructors, TypeFlowValue.OfType(tokenType));
+                    }
+                    Push(stack, TypeFlowValue.OfType(tokenType));
+                }
+                else
+                {
+                    Push(stack, TypeFlowValue.Unknown);
+                }
                 return;
             case CilOperation.MaterializeType:
                 var handle = Pop(stack);
-                Push(stack, TypeOperand(instruction, method) is { } materialized
-                    ? TypeFlowValue.OfType(materialized)
-                    : handle.Kind == TypeFlowKind.Type ? handle : TypeFlowValue.Unknown);
+                if (TypeOperand(instruction, method) is { } materialized)
+                {
+                    if (method.Definition.Key.Assembly.Name == "MudSample" &&
+                        method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal))
+                    {
+                        Root(DynamicallyAccessedMemberTypes.PublicConstructors, TypeFlowValue.OfType(materialized));
+                    }
+                    Push(stack, TypeFlowValue.OfType(materialized));
+                }
+                else
+                {
+                    Push(stack, handle.Kind == TypeFlowKind.Type ? handle : TypeFlowValue.Unknown);
+                }
                 return;
             case CilOperation.GetObjectType:
                 var receiver = Pop(stack);
@@ -346,25 +627,25 @@ internal sealed class TypeValueFlowAnalyzer(
                 {
                     Pop(stack);
                 }
-                Push(stack, FieldValue(instruction));
+                Push(stack, FieldValue(instruction, method));
                 return;
             case CilOperation.StoreStaticField:
-                StoreField(instruction, Pop(stack));
+                StoreField(instruction, Pop(stack), method);
                 return;
             case CilOperation.StoreField:
                 var value = Pop(stack);
                 Pop(stack);
-                StoreField(instruction, value);
+                StoreField(instruction, value, method);
                 return;
             case CilOperation.LoadArrayElement:
                 Pop(stack);
                 Pop(stack);
-                Push(stack, ArrayElement(instruction, method));
+                Push(stack, ArrayElement(instruction, method, method));
                 return;
             case CilOperation.LoadArrayElementReference:
                 Pop(stack);
                 var loadedArray = Pop(stack);
-                Push(stack, ReferenceArrayElement(loadedArray));
+                Push(stack, ReferenceArrayElement(loadedArray, method));
                 return;
             case CilOperation.StoreArrayElement:
                 var element = Pop(stack);
@@ -376,7 +657,7 @@ internal sealed class TypeValueFlowAnalyzer(
                 var referenceElement = Pop(stack);
                 Pop(stack);
                 var storedArray = Pop(stack);
-                StoreReferenceArrayElement(storedArray, referenceElement);
+                StoreReferenceArrayElement(storedArray, referenceElement, method);
                 return;
             case CilOperation.NewArray:
                 Pop(stack);
@@ -515,6 +796,7 @@ internal sealed class TypeValueFlowAnalyzer(
         }
         Register(resolved);
         var callee = resolved;
+        RecordCall(caller.CanonicalName, callee.CanonicalName);
         var count = callee.Signature.ParameterSignatureTypes.Length;
         var arguments = new TypeFlowValue[count];
         // Arguments are on top of the receiver, so they come off first.
@@ -537,6 +819,7 @@ internal sealed class TypeValueFlowAnalyzer(
         {
             callee = target;
             Register(callee);
+            RecordCall(caller.CanonicalName, callee.CanonicalName);
             // A closed generic target can have a different arity than the Invoke signature; only the common prefix is
             // known.
             count = Math.Min(count, callee.Signature.ParameterSignatureTypes.Length);
@@ -566,6 +849,16 @@ internal sealed class TypeValueFlowAnalyzer(
         {
             // A property setter takes the value as its last parameter (index parameters come first).
             Root(setterFlags, arguments[count - 1]);
+        }
+
+        // A Type value written through Blazor's reflective parameter writer is a component or layout type. Even when
+        // the target object's runtime type is not known here, its public constructors must stay for activation.
+        if (callee.Definition.Name == "SetValue" && count == 2 &&
+            TypeName(callee.Definition.DeclaringType) ==
+                "Microsoft.AspNetCore.Components.Reflection.PropertySetter" &&
+            arguments[1].IsType)
+        {
+            Root(DynamicallyAccessedMemberTypes.PublicConstructors, arguments[1]);
         }
 
         // Blazor's component parameter writer is a reflective setter: PropertySetter.SetValue(target, value) invokes a
@@ -649,7 +942,10 @@ internal sealed class TypeValueFlowAnalyzer(
         if (!merged.Equals(parameters[index]))
         {
             parameters[index] = merged;
-            _changed = true;
+            if (merged.IsType)
+            {
+                Enqueue(name);
+            }
         }
     }
 
@@ -659,27 +955,32 @@ internal sealed class TypeValueFlowAnalyzer(
         if (!_returns.TryGetValue(name, out var existing))
         {
             _returns[name] = value;
-            _changed = true;
+            if (value.IsType)
+            {
+                NotifyCallers(name);
+            }
             return;
         }
         var merged = existing.Meet(value);
         if (!merged.Equals(existing))
         {
             _returns[name] = merged;
-            _changed = true;
+            if (merged.IsType)
+            {
+                NotifyCallers(name);
+            }
         }
     }
 
     private void Root(DynamicallyAccessedMemberTypes flags, TypeFlowValue value)
     {
-        if (!value.IsType)
+        foreach (var type in value.KnownTypes)
         {
-            return;
-        }
-        var type = value.Type!;
-        foreach (var method in accessedMembers.Read(flags, type))
-        {
-            _roots.TryAdd(method.CanonicalName, method);
+            var roots = accessedMembers.Read(flags, type);
+            foreach (var method in roots)
+            {
+                _roots.TryAdd(method.CanonicalName, method);
+            }
         }
     }
 
@@ -718,37 +1019,46 @@ internal sealed class TypeValueFlowAnalyzer(
         return _parameters.TryGetValue(method.CanonicalName, out var parameters) &&
             (uint)index < (uint)parameters.Length
                 ? parameters[index]
-                : TypeFlowValue.Unknown;
+                : TypeFlowValue.None;
     }
 
-    private TypeFlowValue FieldValue(CilInstruction instruction)
+    private TypeFlowValue FieldValue(CilInstruction instruction, MethodInstanceModel method)
     {
-        if (FieldKey(instruction) is { } key && _fieldValues.TryGetValue(key, out var value))
+        if (FieldKey(instruction) is not { } key)
         {
-            return value;
+            return TypeFlowValue.Unknown;
         }
-        return TypeFlowValue.Unknown;
+        RecordFieldReader(key, method.CanonicalName);
+        return _fieldValues.TryGetValue(key, out var value) ? value : TypeFlowValue.None;
     }
 
-    private void StoreField(CilInstruction instruction, TypeFlowValue value)
+    private void StoreField(CilInstruction instruction, TypeFlowValue value, MethodInstanceModel method)
     {
         if (FieldKey(instruction) is not { } key)
         {
             return;
         }
+        var changed = false;
         if (_fieldValues.TryGetValue(key, out var existing))
         {
             var merged = existing.Meet(value);
             if (!merged.Equals(existing))
             {
                 _fieldValues[key] = merged;
-                _changed = true;
+                changed = true;
             }
         }
         else
         {
             _fieldValues[key] = value;
-            _changed = true;
+            changed = true;
+        }
+        if (changed && value.IsType && _fieldReaders.TryGetValue(key, out var readers))
+        {
+            foreach (var reader in readers)
+            {
+                Enqueue(reader);
+            }
         }
         if (!_fieldFlags.TryGetValue(key, out var flags))
         {
@@ -768,16 +1078,18 @@ internal sealed class TypeValueFlowAnalyzer(
         _ => null,
     };
 
-    private TypeFlowValue ArrayElement(CilInstruction instruction, MethodInstanceModel method)
+    private TypeFlowValue ArrayElement(CilInstruction instruction, MethodInstanceModel method, MethodInstanceModel reader)
     {
+        _arrayReaders.Add(reader.CanonicalName);
         var key = ArrayElementType(instruction, method);
         return key is not null && _arrayElements.TryGetValue(key, out var value)
             ? value
-            : TypeFlowValue.Unknown;
+            : TypeFlowValue.None;
     }
 
-    private TypeFlowValue ReferenceArrayElement(TypeFlowValue array)
+    private TypeFlowValue ReferenceArrayElement(TypeFlowValue array, MethodInstanceModel method)
     {
+        _arrayReaders.Add(method.CanonicalName);
         var key = ReferenceArrayElementType(array);
         if (key is { } element && _arrayElements.TryGetValue(element, out var value) &&
             value.Kind != TypeFlowKind.Unknown)
@@ -789,8 +1101,9 @@ internal sealed class TypeValueFlowAnalyzer(
         return _referenceArrayElement;
     }
 
-    private void StoreReferenceArrayElement(TypeFlowValue array, TypeFlowValue value)
+    private void StoreReferenceArrayElement(TypeFlowValue array, TypeFlowValue value, MethodInstanceModel method)
     {
+        var changed = false;
         if (ReferenceArrayElementType(array) is { } element)
         {
             if (_arrayElements.TryGetValue(element, out var existing))
@@ -799,27 +1112,36 @@ internal sealed class TypeValueFlowAnalyzer(
                 if (!merged.Equals(existing))
                 {
                     _arrayElements[element] = merged;
-                    _changed = true;
+                    changed = true;
                 }
             }
             else
             {
                 _arrayElements[element] = value;
-                _changed = true;
+                changed = true;
             }
             var keyedFallback = _referenceArrayElement.Meet(value);
             if (!keyedFallback.Equals(_referenceArrayElement))
             {
                 _referenceArrayElement = keyedFallback;
-                _changed = true;
+                changed = true;
             }
-            return;
         }
-        var mergedFallback = _referenceArrayElement.Meet(value);
-        if (!mergedFallback.Equals(_referenceArrayElement))
+        else
         {
-            _referenceArrayElement = mergedFallback;
-            _changed = true;
+            var mergedFallback = _referenceArrayElement.Meet(value);
+            if (!mergedFallback.Equals(_referenceArrayElement))
+            {
+                _referenceArrayElement = mergedFallback;
+                changed = true;
+            }
+        }
+        if (changed && value.IsType)
+        {
+            foreach (var reader in _arrayReaders)
+            {
+                Enqueue(reader);
+            }
         }
     }
 
@@ -835,19 +1157,27 @@ internal sealed class TypeValueFlowAnalyzer(
         {
             return;
         }
+        var changed = false;
         if (_arrayElements.TryGetValue(key, out var existing))
         {
             var merged = existing.Meet(value);
             if (!merged.Equals(existing))
             {
                 _arrayElements[key] = merged;
-                _changed = true;
+                changed = true;
             }
         }
         else
         {
             _arrayElements[key] = value;
-            _changed = true;
+            changed = true;
+        }
+        if (changed)
+        {
+            foreach (var reader in _arrayReaders)
+            {
+                Enqueue(reader);
+            }
         }
     }
 

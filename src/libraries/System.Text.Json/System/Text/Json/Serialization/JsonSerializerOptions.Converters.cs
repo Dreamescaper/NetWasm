@@ -125,6 +125,24 @@ namespace System.Text.Json
             return converter;
         }
 
+#if NETWASM
+        // The closed-world profile has no reflection resolver, so the converter list and a built-in simple type are
+        // the only ways to answer without source-generated metadata. This is what JsonTypeInfo.CreateJsonTypeInfo's
+        // documentation promises: options converters first, then the built-in converter for the type.
+        internal JsonConverter? GetConverterFromListOrBuiltIn(Type typeToConvert)
+        {
+            foreach (JsonConverter converter in Converters)
+            {
+                if (converter.CanConvert(typeToConvert))
+                {
+                    return ExpandConverterFactory(converter, typeToConvert);
+                }
+            }
+
+            return JsonBuiltInConverters.GetConverter(typeToConvert);
+        }
+#endif
+
         internal static void CheckConverterNullabilityIsSameAsPropertyType(JsonConverter converter, Type propertyType)
         {
             // User has indicated that either:

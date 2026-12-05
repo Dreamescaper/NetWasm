@@ -96,6 +96,11 @@ internal sealed class CompilationPreparationBuilder(
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(options);
 
+        // Before any identity the compile keeps is built: a program that supplies the stand-in erases the open
+        // definitions whose run-time closure it cannot enumerate (the logging types); one that does not erases
+        // nothing, so a later compile in this process does not inherit the last one's erasure.
+        CliTypeErasures.Configure(metadata.Types);
+
         var types = _typeFinders.Create(metadata);
         var typeDefinitions = _typeDefinitions.Create(metadata);
         var identities = _identities.Create(metadata);

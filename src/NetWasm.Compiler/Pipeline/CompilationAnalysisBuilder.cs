@@ -4,6 +4,9 @@
 using System;
 using NetWasm.Compiler.Analysis;
 using NetWasm.Compiler.Analysis.Generations;
+using NetWasm.Compiler.ControlFlow;
+using NetWasm.Compiler.Core.IntermediateRepresentation.Calls;
+using NetWasm.Compiler.Core.IntermediateRepresentation.Identity;
 using NetWasm.Compiler.Analysis.NullChecks;
 using NetWasm.Compiler.ComponentModel.Optimization;
 using NetWasm.Compiler.Core;
@@ -43,7 +46,10 @@ internal sealed class CompilationAnalysisBuilder(
     IYoungConstructorProverFactory youngConstructors,
     ICompilerReceiverFlowReportWriter receiverFlowReports,
     IJsonEnumMemberNameValidator jsonEnumMemberNames,
-    IFieldAttributeDescriptorReaderFactory fieldAttributes) : ICompilationAnalysisBuilder
+    IFieldAttributeDescriptorReaderFactory fieldAttributes,
+    IControlFlowGraphBuilderFactory graphBuilders,
+    ITypedStackValidatorFactory stackValidators,
+    ITypeGetTypeNameReporter typeGetTypeReporter) : ICompilationAnalysisBuilder
 {
     private readonly ICompilerReceiverFlowReportWriter _receiverFlowReports =
         receiverFlowReports ?? throw new ArgumentNullException(nameof(receiverFlowReports));
@@ -163,6 +169,10 @@ internal sealed class CompilationAnalysisBuilder(
             preparation.Entry.EntryPoint,
             preparation.Exports,
             preparation.ReachabilityRoots);
+        // Type.GetType constants were rooted by the analysis; replace the run-time lookup in the bodies emission reads.
+        // This is after the closure, so rewriting the call does not make another closure round lose the roots.
+        program = RewriteTypeGetTypeCalls(program, metadata, types, fields, methods, typeFinder, typeDefinitions,
+            identities, methodInstances, symbols, graphBuilders, stackValidators, typeGetTypeReporter);
         // Written before the program is validated, so a compile that fails validation (NW1009 for an import the
         // world lacks) still leaves the report that shows how its calls were bound.
         if (preparation.Options is { } options)
@@ -198,5 +208,72 @@ internal sealed class CompilationAnalysisBuilder(
         if (preparation.CollectorHasGenerations)
             proven = _youngConstructors.Create(types, fields, methods, methodInstances, symbols).Prove(proven);
         return new CompilationAnalysis(proven);
+    }
+
+    private static ReachableProgram RewriteTypeGetTypeCalls(
+        ReachableProgram program,
+        MetadataCompilationSnapshot metadata,
+        ITypeRepository types,
+        IFieldRepository fields,
+        IMethodRepository methods,
+        ITypeFinder typeFinder,
+        ITypeDefinitionResolver typeDefinitions,
+        ITypeIdentityResolver identities,
+        IMethodInstanceResolver methodInstances,
+        ISymbolFormatter symbols,
+        IControlFlowGraphBuilderFactory graphBuilders,
+        ITypedStackValidatorFactory stackValidators,
+        ITypeGetTypeNameReporter reporter)
+    {
+        var names = new TypeNameConstantResolver(metadata, typeDefinitions, identities,
+            typeFinder.FindType("System.Type").Key.Assembly);
+        var rewriter = new TypeGetTypeCallRewriter(
+            new CalledMethodResolver(methods, methodInstances, symbols), names, reporter);
+        var graphs = graphBuilders.Create();
+        var validator = stackValidators.Create(types, fields, methods);
+        var rewrittenMethods = program.Methods;
+        var callSites = program.ManagedCallSites;
+        foreach (var pair in program.Methods)
+        {
+            if (Rewrite(pair.Value) is { } rewritten)
+            {
+                rewrittenMethods = rewrittenMethods.SetItem(pair.Key, rewritten);
+            }
+        }
+        var rewrittenConstructed = program.ConstructedMethods;
+        foreach (var pair in program.ConstructedMethods)
+        {
+            if (Rewrite(pair.Value) is { } rewritten)
+            {
+                rewrittenConstructed = rewrittenConstructed.SetItem(pair.Key, rewritten);
+            }
+        }
+        return ReferenceEquals(rewrittenMethods, program.Methods) &&
+            ReferenceEquals(rewrittenConstructed, program.ConstructedMethods) &&
+            ReferenceEquals(callSites, program.ManagedCallSites)
+            ? program
+            : program with
+            {
+                Methods = rewrittenMethods,
+                ConstructedMethods = rewrittenConstructed,
+                ManagedCallSites = callSites,
+            };
+
+        ManagedMethodBody? Rewrite(ManagedMethodBody managed)
+        {
+            var rewritten = rewriter.Rewrite(managed.Body, out var rewrittenCallOffsets);
+            if (ReferenceEquals(rewritten, managed.Body))
+            {
+                return null;
+            }
+            // The call instruction became a materialization: its call-site fact must not reach emission.
+            var caller = new ManagedMethodIdentity(managed.Method.CanonicalName);
+            foreach (var offset in rewrittenCallOffsets)
+            {
+                callSites = callSites.Remove(new ManagedCallSiteKey(caller, offset));
+            }
+            var validated = validator.Validate(graphs.Build(rewritten));
+            return new ManagedMethodBody(managed.Method, validated);
+        }
     }
 }

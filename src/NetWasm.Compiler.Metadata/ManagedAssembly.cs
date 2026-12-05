@@ -292,6 +292,7 @@ public sealed class ManagedAssembly : IDisposable
             }
 
             var typeStackTraceHidden = HasStackTraceHiddenAttribute(definition.GetCustomAttributes());
+            var typeNamesAccessedProperties = NamesAccessedProperties(definition.GetGenericParameters());
             var declaresValueType = IsValueTypeBase(definition.BaseType);
             foreach (var methodHandle in methodHandles)
             {
@@ -397,11 +398,14 @@ public sealed class ManagedAssembly : IDisposable
                         GenericArity = method.GetGenericParameters().Count,
                         IsPublic = (method.Attributes & MethodAttributes.MemberAccessMask) ==
                             MethodAttributes.Public,
+                        IsPrivate = (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Private,
                         IsVirtual = (method.Attributes & MethodAttributes.Virtual) != 0,
                         IsNewSlot = (method.Attributes & MethodAttributes.NewSlot) != 0,
                         IsFinal = (method.Attributes & MethodAttributes.Final) != 0,
                         IsAbstract = (method.Attributes & MethodAttributes.Abstract) != 0,
                         PreservesBaseOverrides = HasPreserveBaseOverridesAttribute(method),
+                        NamesAccessedMembers = typeNamesAccessedProperties ||
+                            NamesAccessedProperties(method.GetGenericParameters()) || HasDynamicDependency(method),
                         IsAggressiveInlining = (method.ImplAttributes & MethodImplAttributes.AggressiveInlining) != 0,
                         IsNoInlining = (method.ImplAttributes & MethodImplAttributes.NoInlining) != 0,
                         IsSynchronized = (method.ImplAttributes & MethodImplAttributes.Synchronized) != 0,
@@ -674,6 +678,38 @@ public sealed class ManagedAssembly : IDisposable
             .Select(handle => Reader.GetCustomAttribute(handle))
             .Any(attribute => GetAttributeTypeName(attribute.Constructor) ==
                 "System.Runtime.CompilerServices.IntrinsicAttribute");
+
+    // [DynamicDependency] on the method, which names members the program keeps while the method is reachable.
+    private bool HasDynamicDependency(MethodDefinition method) =>
+        method.GetCustomAttributes()
+            .Select(handle => Reader.GetCustomAttribute(handle))
+            .Any(attribute => GetAttributeTypeName(attribute.Constructor) ==
+                "System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute");
+
+    // [DynamicallyAccessedMembers] on a generic parameter, asking for constructors, methods or properties of its argument.
+    private bool NamesAccessedProperties(GenericParameterHandleCollection parameters)
+    {
+        // DynamicallyAccessedMemberTypes' constructor (0x7), method (0x18) and property (0x600) members.
+        const int properties = 0x0007 | 0x0018 | 0x0600;
+        foreach (var parameter in parameters)
+        {
+            foreach (var handle in Reader.GetGenericParameter(parameter).GetCustomAttributes())
+            {
+                var attribute = Reader.GetCustomAttribute(handle);
+                if (GetAttributeTypeName(attribute.Constructor) !=
+                    "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute")
+                {
+                    continue;
+                }
+                var value = Reader.GetBlobReader(attribute.Value);
+                if (value.Length >= 6 && value.ReadUInt16() == 1 && (value.ReadInt32() & properties) != 0)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     private bool HasPreserveBaseOverridesAttribute(MethodDefinition method) =>
         method.GetCustomAttributes()
@@ -1097,6 +1133,13 @@ public sealed class ManagedAssembly : IDisposable
             {
                 import = null;
                 declined = new("JSImport", reason);
+            }
+            // Without a module, .NET's browser runtime resolves a name other than globalThis.<path> in its own API, as
+            // Blazor's LazyAssemblyLoader names INTERNAL.loadLazyAssembly; NetWasm has no such runtime API.
+            else if (import.ModuleName is null && !import.FunctionName.StartsWith("globalThis.", StringComparison.Ordinal))
+            {
+                declined = new("JSImport", $"it names {import.FunctionName} in .NET's browser runtime API, which NetWasm does not provide");
+                import = null;
             }
             else
             {

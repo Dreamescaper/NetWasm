@@ -134,6 +134,8 @@ internal sealed class ManagedInliningResolver(
     {
         if (!method.Definition.HasManagedBody ||
             method.Definition.IsNoInlining ||
+            // Reachability keeps the members these name from the method instance (DynamicallyAccessedMemberRoots).
+            method.Definition.NamesAccessedMembers ||
             // The compiler replaces these calls; their bodies are placeholders or stubs.
             _intrinsics.TryGetIntrinsic(method.Definition.Key, out _) ||
             method.Definition.JSImport is not null || method.Definition.WitImport is not null ||
@@ -384,7 +386,7 @@ internal sealed class ManagedInliningResolver(
     // A value type's constructor counts as such a call: newobj runs it on
     // storage the caller provides.
     private bool InlinedInTheNextRound(CilInstruction call) =>
-        _calledMethods.Resolve(call) is { Definition: { HasManagedBody: true, IsNoInlining: false } definition } target &&
+        _calledMethods.Resolve(call) is { Definition: { HasManagedBody: true, IsNoInlining: false, NamesAccessedMembers: false } definition } target &&
         (call.Operation == CilOperation.Call ||
             call.Operation == CilOperation.NewObject && target.DeclaringType.IsValueType) &&
         !_intrinsics.TryGetIntrinsic(definition.Key, out _) &&

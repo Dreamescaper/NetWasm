@@ -50,6 +50,13 @@ internal sealed class TypeRelationshipClassifier(
 
     private TypeRelationship Compute(CliTypeIdentity candidate, CliTypeIdentity target)
     {
+        // A marker interface (ILogger<T>) carries no members of its own: every implementation of the interface it
+        // extends (ILogger) satisfies it, which is how the erased logger stands in for Logger<T>.
+        if (CliTypeErasures.TryGetMarkerBase(target, out var markerBase) &&
+            IsHierarchyAssignable(candidate, markerBase, out _))
+        {
+            return new TypeRelationship(TypeRelationshipCharacteristics.Hierarchy);
+        }
         var arrayInterface = IsSzArrayGenericInterface(candidate, target);
         var hierarchy = IsHierarchyAssignable(candidate, target, out var throughVariance);
         if (!arrayInterface && !hierarchy && SharedArrayShapes.IsShared(candidate))

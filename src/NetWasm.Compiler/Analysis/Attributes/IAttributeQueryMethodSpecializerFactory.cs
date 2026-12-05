@@ -17,6 +17,8 @@ internal sealed class AttributeQueryServices(
     public NetWasm.Compiler.Analysis.Constants.IReachableProgramReducer RuntimeTypeQueries { get; } = runtimeTypeQueries;
     // Finds the queries the settled program leaves to their run-time paths (NW1019).
     public IUnplannedAttributeQueryFinder UnplannedQueries { get; } = unplannedQueries;
+    // Builds the custom attributes of the properties Type.GetProperties finds; null without System.Attribute.
+    public MemberAttributeConstructions? PropertyAttributes { get; init; }
 }
 
 internal interface IAttributeQueryMethodSpecializerFactory

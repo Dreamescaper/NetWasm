@@ -366,6 +366,11 @@ public sealed class CliTypeIdentity : IEquatable<CliTypeIdentity>
     {
         ArgumentNullException.ThrowIfNull(genericType);
         typeArguments = typeArguments.IsDefault ? [] : typeArguments;
+        // An erased definition has no closed instantiations: the stand-in stands for every one of them.
+        if (CliTypeErasures.TryGetErasedTarget(genericType, out var erased))
+        {
+            return erased;
+        }
         var key = new InstantiationKey(genericType, typeArguments);
         return s_instantiations.TryGetValue(key, out var shared)
             ? shared
@@ -814,6 +819,7 @@ public sealed record MethodDefinitionModel(
 {
     public int GenericArity { get; init; }
     public bool IsPublic { get; init; }
+    public bool IsPrivate { get; init; }
     public bool IsVirtual { get; init; }
     public bool IsNewSlot { get; init; }
     public bool IsFinal { get; init; }
@@ -826,6 +832,10 @@ public sealed record MethodDefinitionModel(
     public bool IsNoInlining { get; init; }
     // MethodImplOptions.Synchronized: the method holds its object's monitor (its type's, when static) while it runs.
     public bool IsSynchronized { get; init; }
+    // A trimming annotation on the method, its generic parameters or its declaring type's names members the program
+    // keeps while an instance of the method is reachable ([DynamicDependency], [DynamicallyAccessedMembers] asking for
+    // properties). Reachability reads them from the instance, so the method is not inlined.
+    public bool NamesAccessedMembers { get; init; }
     // StackTraceHiddenAttribute on the method or its declaring type.
     public bool IsStackTraceHidden { get; init; }
     // IntrinsicAttribute on a core library method. .NET's JIT expands the intrinsics it recognizes in place, so where
@@ -970,6 +980,7 @@ public sealed record MethodInstanceModel(
             Definition.IsAggressiveInlining == other.Definition.IsAggressiveInlining &
             Definition.IsNoInlining == other.Definition.IsNoInlining &
             Definition.IsSynchronized == other.Definition.IsSynchronized &
+            Definition.NamesAccessedMembers == other.Definition.NamesAccessedMembers &
             Definition.IsStackTraceHidden == other.Definition.IsStackTraceHidden &
             Definition.IsIntrinsic == other.Definition.IsIntrinsic &
             Definition.UnsafeAccessor == other.Definition.UnsafeAccessor &

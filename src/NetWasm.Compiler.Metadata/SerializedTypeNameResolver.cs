@@ -45,9 +45,10 @@ internal sealed class SerializedTypeNameResolver(
                 return CliTypeIdentity.GenericInstantiation(definition, arguments);
             }
 
-            var assembly = source.AssemblyIdentityAliases.Canonicalize(
-                type.AssemblyName is { } specified ? new(specified.Name) : source.Identity);
             var fullName = TypeName.Unescape(type.FullName);
+            // A name in a facade, as System.Runtime's ValueTask`1, follows the facade's forwarder to its owner.
+            var assembly = source.AssemblyIdentityAliases.Canonicalize(
+                type.AssemblyName is { } specified ? new(specified.Name) : source.Identity, fullName);
             if (declarations.TryGetValue((assembly, fullName), out var key))
             {
                 return identities.GetTypeIdentity(key);

@@ -23,7 +23,41 @@ namespace System
             params object?[]? args)
         {
             ArgumentNullException.ThrowIfNull(type);
-            throw new PlatformNotSupportedException("Activator.CreateInstance with a runtime Type and constructor arguments is not available on this NetWasm platform.");
+            if (type.ContainsGenericParameters)
+            {
+                throw new ArgumentException("Cannot create an instance of " + type + " because it is an open generic type.", nameof(type));
+            }
+            object?[] arguments = args ?? [];
+            if (type.IsValueType && arguments.Length == 0)
+            {
+                return Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+            }
+            foreach (Reflection.ConstructorInfo constructor in type.GetConstructors())
+            {
+                Reflection.ParameterInfo[] parameters = constructor.GetParameters();
+                if (parameters.Length != arguments.Length)
+                {
+                    continue;
+                }
+                bool matches = true;
+                for (int index = 0; index < parameters.Length; index++)
+                {
+                    object? argument = arguments[index];
+                    if (argument is null
+                            ? parameters[index].ParameterType.IsValueType &&
+                                Nullable.GetUnderlyingType(parameters[index].ParameterType) is null
+                            : !parameters[index].ParameterType.IsInstanceOfType(argument))
+                    {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches)
+                {
+                    return constructor.Invoke(arguments);
+                }
+            }
+            throw new MissingMethodException(type.FullName, ".ctor");
         }
 
         // As upstream's ActivatorCache and CreateInstanceOfT: a value type, or a concrete class with

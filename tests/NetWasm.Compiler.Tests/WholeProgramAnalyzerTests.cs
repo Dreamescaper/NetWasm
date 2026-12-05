@@ -94,6 +94,243 @@ public sealed class WholeProgramAnalyzerTests
     }
 
     [Fact]
+    public void ReachableDynamicDependencyRetainsPropertiesWithoutAnAccessorReference()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("PropertyDependency", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace PropertyDependency;
+
+            public sealed class Component
+            {
+                public int Count { get; set; }
+                private int Hidden { get; set; }
+            }
+
+            public sealed class UnusedComponent
+            {
+                public int Value { get; set; }
+            }
+
+            public static class EntryPoint
+            {
+                [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(Component))]
+                public static int Run(int input) => input;
+
+                [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(UnusedComponent))]
+                public static void Unreachable() { }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "PropertyDependency.EntryPoint", "Run");
+        var property = Assert.Single(program.PropertyDescriptors.Values);
+        Assert.Equal("Count", property.Definition.Name);
+        Assert.NotNull(property.Getter);
+        Assert.NotNull(property.Setter);
+    }
+
+    [Fact]
+    public void ReachableDynamicDependencyRetainsMembersNamedBySignature()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("NamedDependency", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace NamedDependency;
+
+            public sealed class Component
+            {
+                public Component() { }
+                public int Count { get; set; }
+                public void Reset(int value) { }
+                public void Other() { }
+            }
+
+            public static class EntryPoint
+            {
+                [DynamicDependency(nameof(Component.Count), typeof(Component))]
+                [DynamicDependency("Reset(System.Int32)", typeof(Component))]
+                [DynamicDependency("#ctor()", typeof(Component))]
+                [DynamicDependency(nameof(Local))]
+                public static int Run(int input) => input;
+
+                public static int Local(int input) => input;
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "NamedDependency.EntryPoint", "Run");
+
+        var component = compilation.Snapshot.Types.Single(type => type.FullName == "NamedDependency.Component");
+        var entryPoint = compilation.Snapshot.Types.Single(type => type.FullName == "NamedDependency.EntryPoint");
+        var property = Assert.Single(program.PropertyDescriptors.Values);
+        Assert.Equal("Count", property.Definition.Name);
+        Assert.NotNull(property.Getter);
+        Assert.DoesNotContain(program.MethodDescriptors.Values, method => method.Definition.Name == "Other");
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == "Reset" && method.Definition.DeclaringType == component.Key);
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == ".ctor" && method.Definition.DeclaringType == component.Key);
+        Assert.Contains(program.MethodDescriptors.Values, method =>
+            method.Definition.Name == "Local" && method.Definition.DeclaringType == entryPoint.Key);
+    }
+
+    [Fact]
+    public void AnnotatedGenericParameterRetainsTheTypeArgumentsProperties()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("AccessedMembers", """
+            using System.Diagnostics.CodeAnalysis;
+            namespace AccessedMembers;
+
+            public class ComponentBase
+            {
+                protected int Inherited { get; set; }
+            }
+
+            public sealed class Child : ComponentBase
+            {
+                public int Count { get; set; }
+                private string? Hidden { get; set; }
+            }
+
+            public sealed class Other
+            {
+                public int Value { get; set; }
+            }
+
+            public static class Builder
+            {
+                public static int Open<[DynamicallyAccessedMembers(
+                    DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties)] T>() =>
+                    typeof(T).GetHashCode();
+
+                public static int Plain<T>() => typeof(T).GetHashCode();
+            }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    return input + Builder.Open<Child>() + Builder.Plain<Other>();
+                }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "AccessedMembers.EntryPoint", "Run");
+        Assert.Equal(["Count", "Hidden", "Inherited"],
+            program.PropertyDescriptors.Values.Select(property => property.Definition.Name).Order());
+        Assert.All(program.PropertyDescriptors.Values, property =>
+        {
+            Assert.NotNull(property.Getter);
+            Assert.NotNull(property.Setter);
+        });
+    }
+
+    [Fact]
+    public void OpenGenericDefinitionIsClosedOverTheTypesItsInstancesCanBeAskedFor()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("OpenGenerics", """
+            using System;
+            using System.Runtime.CompilerServices;
+            namespace Microsoft.Extensions.DependencyInjection
+            {
+                public static class ServiceDescriptor
+                {
+                    private static int _registered;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static object Singleton(Type service, Type implementation)
+                    {
+                        _registered++;
+                        return new object();
+                    }
+                }
+            }
+            namespace OpenGenerics
+            {
+            public interface ILogger<T> { }
+            public sealed class Logger<T> : ILogger<T> { public Logger() { } }
+            public sealed class Unrelated<T> { public Unrelated() { } }
+            public sealed class Foo { }
+            // A container reflects over a service's constructor parameters, which are its requested services.
+            public sealed class Consumer { public Consumer(ILogger<Foo> logger) { } }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    // A registration names the open definitions; a consumer asks for the closed service.
+                    object registration = Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+                        .Singleton(typeof(ILogger<>), typeof(Logger<>));
+                    Type unrelated = typeof(Unrelated<>);
+                    Type service = typeof(ILogger<Foo>);
+                    Type consumer = typeof(Consumer);
+                    return input + registration.GetHashCode() + unrelated.GetHashCode() + service.GetHashCode() +
+                        consumer.GetHashCode();
+                }
+            }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "OpenGenerics.EntryPoint", "Run");
+        Assert.Contains(program.RuntimeTypes, type => type.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            type.CanonicalName.Contains("Foo", StringComparison.Ordinal) && !type.CanonicalName.Contains("ILogger", StringComparison.Ordinal));
+        Assert.DoesNotContain(program.RuntimeTypes, type => type.CanonicalName.Contains("Unrelated`1<", StringComparison.Ordinal));
+        Assert.Contains(program.MethodDescriptors.Values, method => method.Definition.Name == ".ctor" &&
+            method.DeclaringType.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            !method.DeclaringType.CanonicalName.Contains("ILogger", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void OpenGenericImplementationClosesOverReflectedConstructorServiceTypes()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("OpenGenericsReflection", """
+            using System;
+            using System.Runtime.CompilerServices;
+            namespace Microsoft.Extensions.DependencyInjection
+            {
+                public static class ServiceDescriptor
+                {
+                    private static int _registered;
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static object Singleton(Type service, Type implementation)
+                    {
+                        _registered++;
+                        return new object();
+                    }
+                }
+            }
+            namespace OpenGenericsReflection
+            {
+            public interface ILogger<T> { }
+            public sealed class Logger<T> : ILogger<T> { public Logger() { } }
+            public sealed class Service
+            {
+                public Service(ILogger<Service> logger) { }
+            }
+
+            public static class EntryPoint
+            {
+                public static int Run(int input)
+                {
+                    // The container reflects over the registered type's constructors; no code calls one or names
+                    // ILogger<Service> whole, as Blazor registers ComponentStatePersistenceManager and reflects
+                    // its ILogger<ComponentStatePersistenceManager> constructor parameter.
+                    object registration = Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+                        .Singleton(typeof(ILogger<>), typeof(Logger<>));
+                    Type service = typeof(Service);
+                    return input + registration.GetHashCode() + service.GetHashCode();
+                }
+            }
+            }
+            """);
+        using var compilation = MetadataCompilationTestFactory.Load(assembly, [assets.CoreLib]);
+        var program = Analyze(compilation, "OpenGenericsReflection.EntryPoint", "Run");
+        Assert.Contains(program.RuntimeTypes, type => type.CanonicalName.Contains("Logger`1<", StringComparison.Ordinal) &&
+            type.CanonicalName.Contains("Service", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ExpressionMethodExecutionRetainsBodiesAndStaticInitializationOnlyWhenDemanded()
     {
         using var assets = TestAssets.Create();

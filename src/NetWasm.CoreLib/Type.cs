@@ -14,6 +14,46 @@ namespace System
         private RuntimeType() { }
 
         private protected RuntimeType(int semanticTypeId) : base(semanticTypeId) { }
+
+        // The properties the program keeps (RuntimeTypeMembers).
+        public override Reflection.PropertyInfo[] GetProperties(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetProperties(this, bindingAttr);
+
+        protected override Reflection.PropertyInfo? GetPropertyImpl(string name, Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Type? returnType, Type[]? types, Reflection.ParameterModifier[]? modifiers)
+        {
+            if (binder is not null || types is { Length: > 0 } || modifiers is { Length: > 0 })
+            {
+                throw new PlatformNotSupportedException("Property lookup by binder or index signature is unavailable on NetWasm.");
+            }
+            var property = Reflection.RuntimeTypeMembers.GetProperty(this, name, bindingAttr);
+            return returnType is null || property is null || property.PropertyType == returnType ? property : null;
+        }
+
+        // The constructors and methods the program keeps (RuntimeTypeMembers).
+        public override Reflection.ConstructorInfo[] GetConstructors(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetConstructors(this, bindingAttr);
+
+        protected override Reflection.ConstructorInfo? GetConstructorImpl(Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Reflection.CallingConventions callConvention, Type[] types,
+            Reflection.ParameterModifier[]? modifiers) => binder is null
+                ? Reflection.RuntimeTypeMembers.GetConstructor(this, bindingAttr, types)
+                : throw new PlatformNotSupportedException("Constructor lookup by binder is unavailable on NetWasm.");
+
+        public override Reflection.MethodInfo[] GetMethods(Reflection.BindingFlags bindingAttr) =>
+            Reflection.RuntimeTypeMembers.GetMethods(this, bindingAttr);
+
+        protected override Reflection.MethodInfo? GetMethodImpl(string name, Reflection.BindingFlags bindingAttr,
+            Reflection.Binder? binder, Reflection.CallingConventions callConvention, Type[]? types,
+            Reflection.ParameterModifier[]? modifiers) => binder is null
+                ? Reflection.RuntimeTypeMembers.GetMethod(this, name, bindingAttr, types)
+                : throw new PlatformNotSupportedException("Method lookup by binder is unavailable on NetWasm.");
+
+        protected override Reflection.MethodInfo? GetMethodImpl(string name, int genericParameterCount,
+            Reflection.BindingFlags bindingAttr, Reflection.Binder? binder, Reflection.CallingConventions callConvention,
+            Type[]? types, Reflection.ParameterModifier[]? modifiers) => genericParameterCount == 0
+                ? GetMethodImpl(name, bindingAttr, binder, callConvention, types, modifiers)
+                : null;
     }
 
     public abstract partial class Type : MemberInfo
@@ -132,6 +172,16 @@ namespace System
             {
                 return SharedArrays.IsAssignable(this, candidate);
             }
+            // A marker interface carries no members of its own: any implementation of the base interface it extends
+            // satisfies it, as the erased logger stands in for Logger<T>.
+            if ((RuntimeTypeTable.Flags(SemanticTypeId) & RuntimeTypeFactsFlags.MarkerInterface) != 0)
+            {
+                int markerBase = RuntimeTypeTable.MarkerBase(SemanticTypeId);
+                if (markerBase != 0 && InternalIsTypeAssignable(candidate.SemanticTypeId, markerBase) != 0)
+                {
+                    return true;
+                }
+            }
             // The runtime walks the candidate's base chain and its casting lists, as a cast does.
             return InternalIsTypeAssignable(candidate.SemanticTypeId, SemanticTypeId) != 0;
         }
@@ -212,6 +262,10 @@ namespace System
         internal const int GenericTypeParameter = 1 << 14;
         internal const int GenericMethodParameter = 1 << 15;
         internal const int ByRefLike = 1 << 16;
+        // An erased generic definition's non-generic stand-in: MakeGenericType on it returns it.
+        internal const int ErasedGenericDefinition = 1 << 21;
+        // A marker interface any implementation of its base interface satisfies (ILogger<T> and ILogger).
+        internal const int MarkerInterface = 1 << 22;
         internal const int TypeDefinition = 1 << 23;
         // No type is both a pointer and a by-reference type: the two together mark a function pointer type, whose
         // rank field is 1 when its calling convention is unmanaged.

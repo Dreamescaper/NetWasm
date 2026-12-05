@@ -1081,7 +1081,9 @@ public sealed class WholeProgramAnalyzerDirectTests
                     UnrecordedAnalysisSteps.Instance, VerifiesRoundReuse),
                 Make<MemberReachabilityExpander>(new MemberDescriptorPlanner(propertyAccessors),
                     new FixedMemberExecutionPlanner(MemberExecution), _dispatchTargets,
-                    new DispatchTargetBodyClassifier(new NoRuntimeIntrinsics())),
+                    new DispatchTargetBodyClassifier(new NoRuntimeIntrinsics()),
+                    new NoDynamicallyAccessedMemberRoots(), new NoOpenGenericImplementationRoots(),
+                    new NoErasedTypeRoots(), new NoTypeNameRoots()),
                 Make<TypeFactsReachabilityExpander>(
                     TypeFactsPlanner ?? new RuntimeTypeFactsClosurePlanner(baseTypes, typeDefinitions, typeIdentities,
                         new NoImplementedInterfaces()), typeIdentities, VerifiesRoundReuse),
@@ -1471,6 +1473,31 @@ public sealed class WholeProgramAnalyzerDirectTests
     {
         public ImmutableArray<CliTypeIdentity> GetInterfaces(CliTypeIdentity type) => [];
     }
+
+    private sealed class NoDynamicallyAccessedMemberRoots : IDynamicallyAccessedMemberRoots
+    {
+        public IEnumerable<MethodInstanceModel> Read(MethodInstanceModel method) => [];
+    }
+
+    private sealed class NoOpenGenericImplementationRoots : IOpenGenericImplementationRoots
+    {
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read(
+            IEnumerable<CliTypeIdentity> serviceRequests, IEnumerable<CliTypeIdentity> reflectedTypes,
+            IEnumerable<(CliTypeIdentity Service, CliTypeIdentity Implementation)> registrations,
+            object scope) => [];
+    }
+
+    private sealed class NoErasedTypeRoots : IErasedTypeRoots
+    {
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read() => [];
+    }
+
+    private sealed class NoTypeNameRoots : ITypeNameRoots
+    {
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read(
+            IEnumerable<CliTypeIdentity> types) => [];
+    }
+
 
     private sealed class FixedRuntimeIntrinsicTypeRootPlanner(RuntimeIntrinsicTypeRootPlan plan) :
         IRuntimeIntrinsicTypeRootPlanner

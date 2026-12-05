@@ -20,7 +20,11 @@ internal sealed class MemberReachabilityExpander(
     IMemberDescriptorPlanner memberDescriptors,
     IMemberExecutionPlanner memberExecutions,
     IDispatchTargetResolver dispatchTargets,
-    IDispatchTargetBodyClassifier dispatchTargetBodies) : IMemberReachabilityExpander
+    IDispatchTargetBodyClassifier dispatchTargetBodies,
+    IDynamicallyAccessedMemberRoots accessedMembers,
+    IOpenGenericImplementationRoots openGenericImplementations,
+    IErasedTypeRoots erasedTypes,
+    ITypeNameRoots typeNameRoots) : IMemberReachabilityExpander
 {
     private readonly IMemberDescriptorPlanner _memberDescriptors = memberDescriptors ??
         throw new ArgumentNullException(nameof(memberDescriptors));
@@ -34,6 +38,55 @@ internal sealed class MemberReachabilityExpander(
     public void Expand(ReachabilitySession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        foreach (var method in session.State.MethodInstances.Values)
+        {
+            foreach (var accessor in accessedMembers.Read(method))
+            {
+                session.AddMethodDescriptor(accessor);
+            }
+        }
+        // Service targets are the types a container is actually asked for: the program's GetRequiredService<T> and
+        // registration calls, plus every reflected type's constructor parameters (DI resolves them as services). Not
+        // every constructed generic type: List<T> is not the service an IList<T> parameter asks for just because the
+        // program has both.
+        var serviceRequests = session.State.ServiceRequests.ToArray();
+        var reflectedTypes = session.State.RuntimeTypes
+            // A registration's implementation type is often only a generic method's type argument
+            // (ServiceDescriptor.Singleton<ILoggerFactory, LoggerFactory>()).
+            .Concat(session.State.MethodInstances.Values.SelectMany(method => method.MethodArguments))
+            .ToArray();
+        foreach (var (type, constructors) in openGenericImplementations.Read(
+            serviceRequests, reflectedTypes, session.State.OpenRegistrations, session))
+        {
+            session.AddRuntimeType(type);
+            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
+            // come from the constructed set as well.
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
+            }
+        }
+        foreach (var (type, constructors) in erasedTypes.Read())
+        {
+            session.AddRuntimeType(type);
+            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
+            // come from the constructed set as well.
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
+            }
+        }
+        foreach (var (type, constructors) in typeNameRoots.Read(session.State.TypeNameRoots))
+        {
+            session.AddRuntimeType(type);
+            session.AddConstructedType(type);
+            foreach (var constructor in constructors)
+            {
+                session.AddMethodDescriptor(constructor);
+            }
+        }
         var memberDescriptorPlan = _memberDescriptors.Build(
             new MemberDescriptorPlanningRequest(
                 session.State.MethodDescriptors.ToImmutable(),

@@ -114,14 +114,16 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
             unwrapMethods, nullableDefinition, assemblies, new AttributeTypeValueClassifier(relationships, typeIdentity),
             fieldRepository);
         var resolver = new AttributeQueryResolver(typeDefinitions, relationships, attributeIdentity, objectIdentity);
-        var planner = new AttributeQueryPlanner(attributeMatches, new AttributeConstructionPlanner(methodInstances,
+        var constructionPlanner = new AttributeConstructionPlanner(methodInstances,
             attributeValues, new CustomAttributeMemberResolverFactory(materializations).Create(metadata, typeDefinitions,
                 typeIdentities, typeRepository, fieldRepository, methodRepository, methodInstances),
-            new AttributeArgumentDecoder(typeIdentity), baseTypes),
+            new AttributeArgumentDecoder(typeIdentity), baseTypes);
+        var planner = new AttributeQueryPlanner(attributeMatches, constructionPlanner,
             new AssemblyAttributeDescriptorReaderFactory().Create(metadata, typeDefinitions, typeIdentities), attributeTypes,
             pseudoAttributes, new ModuleAttributeDescriptorReaderFactory().Create(metadata, typeDefinitions, typeIdentities));
-        var fragments = new AttributeQueryCilBuilder(new AttributeConstructionCilBuilder(
-            new AttributeSetterBindingResolver(methodInstances, setterDelegate.Key, setterInvoke.Key)));
+        var constructions = new AttributeConstructionCilBuilder(
+            new AttributeSetterBindingResolver(methodInstances, setterDelegate.Key, setterInvoke.Key));
+        var fragments = new AttributeQueryCilBuilder(constructions);
         var bodies = new AttributeQueryBodyRewriter();
         var nullReference = Constructor("System.NullReferenceException", 0);
         var argumentNull = Constructor("System.ArgumentNullException", 1);
@@ -146,7 +148,31 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
                         type.FullName == "System.Reflection.ParameterInfo") is { } parameterInfo
                         ? typeIdentities.GetTypeIdentity(parameterInfo.Key)
                         : null),
-                new UnplannedAttributeQueryDescriber(symbols)));
+                new UnplannedAttributeQueryDescriber(symbols)))
+        {
+            PropertyAttributes = new MemberAttributeConstructions(
+                new MemberAttributeDescriptorReader(metadata, typeDefinitions, typeIdentities),
+                constructionPlanner, constructions,
+                metadata.Types.SingleOrDefault(type => type.Key.Assembly == attributeType.Key.Assembly &&
+                        type.FullName == "System.Reflection.RuntimeParameterRecord") is { } record
+                    ? Constructor(record.FullName, 4)
+                    : null,
+                new (System.Reflection.Metadata.ConstantTypeCode Code, string Name)[]
+                {
+                    (System.Reflection.Metadata.ConstantTypeCode.Boolean, "System.Boolean"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Char, "System.Char"),
+                    (System.Reflection.Metadata.ConstantTypeCode.SByte, "System.SByte"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Byte, "System.Byte"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int16, "System.Int16"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt16, "System.UInt16"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int32, "System.Int32"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt32, "System.UInt32"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Int64, "System.Int64"),
+                    (System.Reflection.Metadata.ConstantTypeCode.UInt64, "System.UInt64"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Single, "System.Single"),
+                    (System.Reflection.Metadata.ConstantTypeCode.Double, "System.Double"),
+                }.ToImmutableDictionary(entry => entry.Code, entry => typeIdentities.GetTypeIdentity(typeFinder.FindType(entry.Name).Key))),
+        };
 
         // The exception constructor a run-time Type query throws through on a null target: NullReferenceException() and
         // ArgumentNullException(string paramName) are each their type's only constructor of that arity.

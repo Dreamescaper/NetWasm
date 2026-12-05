@@ -115,6 +115,7 @@
     <Compile Include="Diagnostics/Debugger.cs" />
     <Compile Include="Diagnostics/Debugger.NativeAot.cs" />
     <Compile Include="Reflection/Pointer.cs" />
+    <Compile Include="Reflection/RuntimeCustomAttributeData.cs" />
     <Compile Include="Reflection/RuntimeReflectionExtensions.cs" />
     <Compile Include="Reflection/ReflectionContext.cs" />
     <Compile Include="Reflection/AssemblyNameProxy.cs" />
@@ -1667,6 +1668,8 @@
     <Compile Include="Runtime/CompilerServices/DelegateMetadata.cs" />
     <Compile Include="RuntimeTypeTable.cs" />
     <Compile Include="Reflection/RuntimeAssembly.cs" />
+    <Compile Include="Reflection/RuntimeTypeMembers.cs" />
+    <Compile Include="Reflection/MemberInvokers.cs" />
     <Compile Include="Linq/Expressions/Interpreter/Instruction.cs" />
     <Compile Include="Linq/Expressions/Interpreter/InterpretedFrame.cs" />
     <Compile Include="Linq/Expressions/Interpreter/Interpreter.cs" />

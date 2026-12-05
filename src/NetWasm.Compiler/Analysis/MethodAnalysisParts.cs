@@ -77,6 +77,7 @@ internal sealed class MethodAnalysisParts
     public ICalledMethodResolver Calls { get; private init; } = null!;
     // Answers attribute queries on a Type known only at run time, from the closure's run-time types.
     public IReachableProgramReducer RuntimeTypeAttributeQueries { get; private init; } = null!;
+    public Attributes.MemberAttributeConstructions? PropertyAttributes { get; private init; }
     // Finds the attribute queries the settled program leaves to their run-time paths (NW1019).
     public Attributes.IUnplannedAttributeQueryFinder UnplannedAttributeQueries { get; private init; } = null!;
     public ITypeOperandResolver Types { get; private init; } = null!;
@@ -134,6 +135,8 @@ internal sealed class MethodAnalysisParts
             delegateTypeRecognizer);
         var calls = factories.CalledMethods.Create(methodRepository, methodInstances, symbols);
         var types = factories.TypeOperands.Create(typeIdentities);
+        var typeNames = new TypeNameConstantResolver(metadata, typeDefinitions, typeIdentities,
+            typeFinder.FindType("System.Type").Key.Assembly);
         var instructionAnalyzer = factories.InstructionAnalyzers.Create(
             typeFinder,
             typeIdentities,
@@ -141,7 +144,8 @@ internal sealed class MethodAnalysisParts
             types,
             factories.DispatchSiteKeys,
             delegateMethodClassifier,
-            intrinsics);
+            intrinsics,
+            typeNames);
         var specializer = factories.Specializers.Create(
             typeDefinitions,
             typeRepository,
@@ -167,6 +171,7 @@ internal sealed class MethodAnalysisParts
         var parts = new MethodAnalysisParts
         {
             RuntimeTypeAttributeQueries = attributeQueries.RuntimeTypeQueries,
+            PropertyAttributes = attributeQueries.PropertyAttributes,
             UnplannedAttributeQueries = attributeQueries.UnplannedQueries,
             _factories = factories,
             _methodBodies = methodBodies,

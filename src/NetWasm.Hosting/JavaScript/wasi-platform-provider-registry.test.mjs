@@ -69,14 +69,20 @@ test("resolves wasi:tls's modules from the platform's network imports", () => {
   }
 });
 
-test("reports a catalog module the platform does not supply", () => {
+test("binds a catalog module the platform does not supply to failing members", async () => {
   const subject = registry(() => Object.freeze({ imports: Object.freeze({}), release: async () => {} }));
-  assert.throws(() => subject.resolve({ module: "wasi:http/client@0.3.2" }).createSource({}),
-    /does not provide module 'wasi:http\/client@0.3.2'/);
+  const module = "wasi:sockets/types@0.3.2";
+  const source = await subject.resolve({ module }).createSource(Object.freeze({}));
+  assert.equal(Object.getPrototypeOf(source), null);
+  assert.equal(typeof source["[method]tcp-socket.bind"], "function");
+  assert.throws(() => source["[method]tcp-socket.bind"](),
+    /the host provides no 'wasi:sockets\/types@0\.3\.2'/);
+  // Awaiting the source must not call a stub as a thenable.
+  assert.equal(await source, source);
   const invalid = registry(() => Object.freeze({
     imports: Object.freeze({ [environment]: [] }), release: async () => {},
   }));
-  assert.throws(() => invalid.resolve({ module: environment }).createSource({}), /does not provide/);
+  assert.throws(() => invalid.resolve({ module: environment }).createSource({}), /import set does not provide/);
 });
 
 test("rejects malformed import sets", () => {

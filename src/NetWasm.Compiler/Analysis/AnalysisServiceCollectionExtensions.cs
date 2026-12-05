@@ -35,6 +35,7 @@ internal static class AnalysisServiceCollectionExtensions
         services.AddSingleton<ITypeOperandResolverFactory,
             TypeOperandResolverFactory>();
         services.AddSingleton<IMethodSpecializerFactory, MethodSpecializerFactory>();
+        services.AddSingleton<ITypeGetTypeNameReporter, TypeGetTypeNameReporter>();
         services.AddSingleton<Arrays.IArrayBoundsCheckEliminatorFactory, Arrays.ArrayBoundsCheckEliminatorFactory>();
         services.AddSingleton<Arrays.IRepeatedArrayAccessEliminatorFactory, Arrays.RepeatedArrayAccessEliminatorFactory>();
         services.AddSingleton<NullChecks.IConstructedObjectNullCheckEliminatorFactory,

@@ -150,6 +150,8 @@ internal sealed class WholeProgramAnalyzerFactory(
         // follows the reductions' rewrites, which can change the program's run-time types: each round lowers the query
         // again.
         growing.Add(parts.RuntimeTypeAttributeQueries);
+        // Correctness too: Type.GetProperties answers from the properties the closure keeps, which grow with it.
+        growing.Add(new Reachability.RuntimeTypeMemberTableReducer(parts.PropertyAttributes));
         // Correctness too: a lowered method's await of a virtual or interface call asks the override that runs to take
         // the call directly, and every override it reaches that is not lowered declines the request as it starts.
         growing.Add(new RuntimeAsync.VirtualDirectCallProgramReducer(typeFinder, methodRepository, delegateTypeRecognizer,
@@ -421,7 +423,15 @@ internal sealed class WholeProgramAnalyzerFactory(
                         nullableTypes,
                         typeDefinitions),
                     dispatchTargetResolver,
-                    new DispatchTargetBodyClassifier(intrinsics)),
+                    new DispatchTargetBodyClassifier(intrinsics),
+                    new DynamicallyAccessedMemberRoots(metadata, typeDefinitions, methodInstances, baseTypes, methodRepository,
+                        new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities),
+                        new CustomAttributeValueDecoderFactory().Create(metadata, typeDefinitions, typeIdentities,
+                            methodInstances, typeFinder.FindType("System.Type").Key)),
+                    new OpenGenericImplementationRoots(typeDefinitions, relationships, genericConstraints,
+                        methodRepository, methodInstances),
+                    new ErasedTypeRoots(typeDefinitions, methodRepository, methodInstances),
+                    new TypeNameRoots(typeDefinitions, methodRepository, methodInstances)),
                 new TypeFactsReachabilityExpander(typeFactsClosure, typeIdentities, verifiesRoundReuse),
                 steps),
             programBuilder,

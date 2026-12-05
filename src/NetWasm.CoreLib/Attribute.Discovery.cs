@@ -157,6 +157,10 @@ public abstract partial class Attribute
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(attributeType);
+        if (element is RuntimeParameterInfo parameter)
+        {
+            return RuntimeTypeMembers.Single(RuntimeTypeMembers.Select(parameter.Own(), attributeType));
+        }
         throw new PlatformNotSupportedException("Custom attribute discovery on ParameterInfo is not supported.");
     }
 
@@ -167,6 +171,10 @@ public abstract partial class Attribute
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(attributeType);
+        if (element is RuntimeParameterInfo parameter)
+        {
+            return RuntimeTypeMembers.Select(parameter.Own(), attributeType);
+        }
         throw new PlatformNotSupportedException("Custom attribute discovery on ParameterInfo is not supported.");
     }
 
@@ -177,6 +185,10 @@ public abstract partial class Attribute
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(attributeType);
+        if (element is RuntimeParameterInfo parameter)
+        {
+            return RuntimeTypeMembers.Select(parameter.Own(), attributeType).Length != 0;
+        }
         throw new PlatformNotSupportedException("Custom attribute discovery on ParameterInfo is not supported.");
     }
 
@@ -186,6 +198,10 @@ public abstract partial class Attribute
     public static Attribute[] GetCustomAttributes(ParameterInfo element, bool inherit)
     {
         ArgumentNullException.ThrowIfNull(element);
+        if (element is RuntimeParameterInfo parameter)
+        {
+            return parameter.Own();
+        }
         throw new PlatformNotSupportedException("Unfiltered custom attribute enumeration is not supported.");
     }
 
@@ -195,6 +211,7 @@ public abstract partial class Attribute
     public static Attribute[] GetCustomAttributes(MemberInfo element, bool inherit)
     {
         ArgumentNullException.ThrowIfNull(element);
-        throw new PlatformNotSupportedException("Unfiltered custom attribute enumeration is not supported.");
+        return RuntimeTypeMembers.MemberAttributes(element) ??
+            throw new PlatformNotSupportedException("Unfiltered custom attribute enumeration is not supported.");
     }
 }

@@ -32,9 +32,16 @@ export function createWasiPlatformProviderRegistry(options) {
     registrations: providers.map(provider => Object.freeze({
       provider,
       createSource(request) {
-        const source = openImports(request)[provider.module];
+        const imports = openImports(request);
+        // A module the platform's import factory omitted is bound to failing stubs, not rejected: the application
+        // world imports it (it is in the catalog), but the guest may never call it. Binding every member lazily keeps
+        // startup working and reports the missing capability only if the program reaches it.
+        if (!Object.hasOwn(imports, provider.module)) {
+          return missingModule(provider.module, provider);
+        }
+        const source = imports[provider.module];
         if (source === null || typeof source !== "object" || Array.isArray(source)) {
-          throw new TypeError(`WASI platform does not provide module '${provider.module}'`);
+          throw new TypeError(`WASI platform import set does not provide module '${provider.module}'`);
         }
         return source;
       },
@@ -48,6 +55,74 @@ export function createWasiPlatformProviderRegistry(options) {
       if (importSet === undefined) return;
       importSets.delete(request);
       await importSet.release();
+    },
+  });
+}
+
+// A module the platform import factory did not supply. Every member is a callable that throws the same error only
+// when the guest calls it. A resource member also needs a prototype and static members: the generated adapter reads
+// `Resource.prototype.method` and `Resource.create` while it builds its bindings, so the stub is constructor-shaped
+// and resolves every unknown member to itself. The proxy deliberately hides `then`, so awaiting the source does not
+// treat it as a thenable and call a stub during startup.
+function missingModule(module, provider) {
+  const fail = () => {
+    throw new TypeError(`the host provides no '${module}'`);
+  };
+  const names = Object.freeze([...new Set(provider.functions.map(value => value.name))]);
+
+  const memberHandler = {
+    get(target, property, receiver) {
+      if (property === "then") return undefined;
+      if (property === Symbol.hasInstance) return () => true;
+      if (property === Symbol.toStringTag) return "NetWasmMissingMember";
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, property);
+      return descriptor !== undefined ? Reflect.get(target, property, receiver) : member;
+    },
+    getOwnPropertyDescriptor(target, property) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, property);
+      return descriptor ?? (typeof property === "string"
+        ? { configurable: true, enumerable: true, writable: false, value: member }
+        : undefined);
+    },
+    has() {
+      return true;
+    },
+    apply() {
+      fail();
+    },
+  };
+  const prototypeHandler = {
+    get(_target, property) {
+      return property === Symbol.toStringTag ? "NetWasmMissingPrototype" : member;
+    },
+    getOwnPropertyDescriptor(_target, property) {
+      return typeof property === "string"
+        ? { configurable: true, enumerable: true, writable: false, value: member }
+        : undefined;
+    },
+    has() {
+      return true;
+    },
+  };
+  let member;
+  member = new Proxy(function () { fail(); }, memberHandler);
+  member.prototype = new Proxy(Object.create(null), prototypeHandler);
+
+  return new Proxy(Object.create(null), {
+    get(_target, property) {
+      if (property === "then") return undefined;
+      return property === Symbol.toStringTag ? "NetWasmMissingModule" : member;
+    },
+    getOwnPropertyDescriptor(_target, property) {
+      return typeof property === "string"
+        ? { configurable: true, enumerable: true, writable: false, value: member }
+        : undefined;
+    },
+    ownKeys() {
+      return names;
+    },
+    has(_target, property) {
+      return typeof property === "string" && property !== "then";
     },
   });
 }

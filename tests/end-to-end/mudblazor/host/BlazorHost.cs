@@ -1,0 +1,28 @@
+// Copyright (c) 2026 Zion Sati and NetWasm contributors (https://github.com/zion-sati/NetWasm).
+// SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
+
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices.JavaScript;
+using System.Threading.Tasks;
+
+namespace MudSample.NetWasm;
+
+// Blazor's runtime.runMain: the template's top-level Program, which is internal to MudSample.
+public static partial class BlazorHost
+{
+    [JSExport]
+    public static Task RunMain()
+    {
+        PreserveTypes(null);
+        return Main(null, []);
+    }
+
+    // The fixture's Type.GetType roots, which a fixture may need so the closed-world compiler keeps types Blazor
+    // resolves by name. It is public but in the sample assembly, so reach it the same way as Program.
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "Preserve")]
+    private static extern void PreserveTypes(
+        [UnsafeAccessorType("NetWasm.Logging.NetWasmTypeRoots, MudSample")] object? type);
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "<Main>$")]
+    private static extern Task Main([UnsafeAccessorType("Program, MudSample")] object? program, string[] args);
+}

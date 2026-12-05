@@ -1348,8 +1348,16 @@ namespace System.Text.Json.Serialization.Metadata
         {
             ArgumentNullException.ThrowIfNull(options);
 
+#if NETWASM
+            JsonConverter converter = options.GetConverterFromListOrBuiltIn(typeof(T))
+                ?? throw new NotSupportedException(
+                    "NetWasm has no metadata for " + typeof(T) +
+                    ". Add it to a source-generated JsonSerializerContext.");
+            return new JsonTypeInfo<T>(converter, options);
+#else
             JsonConverter converter = DefaultJsonTypeInfoResolver.GetConverterForType(typeof(T), options, resolveJsonConverterAttribute: false);
             return new JsonTypeInfo<T>(converter, options);
+#endif
         }
 
         /// <summary>
@@ -1382,6 +1390,15 @@ namespace System.Text.Json.Serialization.Metadata
                 ThrowHelper.ThrowArgumentException_CannotSerializeInvalidType(nameof(type), type, null, null);
             }
 
+#if NETWASM
+            // The converter is resolved from the configured list or the built-in simple types, exactly what the
+            // public documentation promises, without the reflection resolver the closed-world profile omits.
+            JsonConverter converter = options.GetConverterFromListOrBuiltIn(type)
+                ?? throw new NotSupportedException(
+                    "NetWasm has no metadata for " + type +
+                    ". Add it to a source-generated JsonSerializerContext.");
+            return CreateJsonTypeInfo(type, converter, options);
+#else
             JsonConverter converter = DefaultJsonTypeInfoResolver.GetConverterForType(type, options, resolveJsonConverterAttribute: false);
             return CreateJsonTypeInfo(type, converter, options);
         }
@@ -1400,10 +1417,19 @@ namespace System.Text.Json.Serialization.Metadata
             }
             else
             {
+#if NETWASM
+                // JsonTypeInfo<T> can only be constructed where T is known at compile time. A converter that
+                // converts another type needs a runtime JsonTypeInfo<T>, which the closed-world profile cannot make.
+                // The generic overload, whose T is known, is the reflection-free path for that case.
+                throw new NotSupportedException(
+                    "NetWasm cannot create metadata for " + type + " from a converter for " + converter.Type +
+                    " at run time. Add the type to a source-generated JsonSerializerContext.");
+#else
                 Type jsonTypeInfoType = typeof(JsonTypeInfo<>).MakeGenericType(type);
                 jsonTypeInfo = (JsonTypeInfo)jsonTypeInfoType.CreateInstanceNoWrapExceptions(
                     parameterTypes: [typeof(JsonConverter), typeof(JsonSerializerOptions)],
                     parameters: new object[] { converter, options })!;
+#endif
             }
 
             Debug.Assert(jsonTypeInfo.Type == type);

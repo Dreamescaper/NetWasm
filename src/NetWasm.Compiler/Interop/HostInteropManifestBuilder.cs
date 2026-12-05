@@ -207,6 +207,8 @@ internal sealed class HostInteropManifestBuilder(IJSHostModuleImportFinder modul
         "primitive:f8" => "f64",
         "primitive:nativeint" => layouts.Target.UsesMemory64 ? "i64" : "i32",
         "primitive:nativeuint" => layouts.Target.UsesMemory64 ? "u64" : "u32",
+        // A pointer crosses as its address, a number, as .NET's JavaScript interop passes void* and T*.
+        _ when type.Shape == CliTypeShape.UnmanagedPointer => layouts.Target.UsesMemory64 ? "u64" : "u32",
         _ when JavaScriptConversion.IsDate(type) => "date",
         _ when JavaScriptConversion.HandleAbiType(type) is { } handleValue => handleValue,
         _ when IsString(type) => "string",

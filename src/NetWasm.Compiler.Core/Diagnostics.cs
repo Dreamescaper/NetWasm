@@ -51,6 +51,9 @@ public enum DiagnosticCode
     // A warning: a method instance's generic instantiation grows through its own code past the generic cycle cutoff, so
     // it is not compiled and calling it throws TypeLoadException, as Native AOT's IL3054.
     GenericRecursion = 1021,
+    // A warning: a reached Type.GetType names a constant string the compiler could not resolve, so the call keeps
+    // its run-time lookup and returns null or throws TypeLoadException as throwOnError says.
+    UnresolvedTypeName = 1022,
     GenericExpansion = 2001,
 }
 

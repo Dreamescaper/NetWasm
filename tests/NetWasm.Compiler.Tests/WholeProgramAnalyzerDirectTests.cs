@@ -1084,7 +1084,8 @@ public sealed class WholeProgramAnalyzerDirectTests
                     new DispatchTargetBodyClassifier(new NoRuntimeIntrinsics()),
                     new NoDynamicallyAccessedMemberRoots(), new NoTypeValueFlow(),
                     new NoOpenGenericImplementationRoots(),
-                    new NoErasedTypeRoots(), new NoTypeNameRoots()),
+                    new NoErasedTypeRoots(), new NoTypeNameRoots(),
+                    new NoDotNetObjectReferenceConverterRoots()),
                 Make<TypeFactsReachabilityExpander>(
                     TypeFactsPlanner ?? new RuntimeTypeFactsClosurePlanner(baseTypes, typeDefinitions, typeIdentities,
                         new NoImplementedInterfaces()), typeIdentities, VerifiesRoundReuse),
@@ -1473,6 +1474,12 @@ public sealed class WholeProgramAnalyzerDirectTests
     private sealed class NoImplementedInterfaces : IImplementedInterfaceResolver
     {
         public ImmutableArray<CliTypeIdentity> GetInterfaces(CliTypeIdentity type) => [];
+    }
+
+    private sealed class NoDotNetObjectReferenceConverterRoots : IDotNetObjectReferenceConverterRoots
+    {
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Members)> Read(
+            ReachabilitySession session) => [];
     }
 
     private sealed class NoTypeValueFlow : ITypeValueFlow

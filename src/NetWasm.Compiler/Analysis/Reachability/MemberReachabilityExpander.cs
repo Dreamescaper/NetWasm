@@ -25,7 +25,8 @@ internal sealed class MemberReachabilityExpander(
     ITypeValueFlow typeValues,
     IOpenGenericImplementationRoots openGenericImplementations,
     IErasedTypeRoots erasedTypes,
-    ITypeNameRoots typeNameRoots) : IMemberReachabilityExpander
+    ITypeNameRoots typeNameRoots,
+    IDotNetObjectReferenceConverterRoots dotNetObjectReferenceConverters) : IMemberReachabilityExpander
 {
     private readonly IMemberDescriptorPlanner _memberDescriptors = memberDescriptors ??
         throw new ArgumentNullException(nameof(memberDescriptors));
@@ -45,6 +46,8 @@ internal sealed class MemberReachabilityExpander(
         throw new ArgumentNullException(nameof(erasedTypes));
     private readonly ITypeNameRoots _typeNameRoots = typeNameRoots ??
         throw new ArgumentNullException(nameof(typeNameRoots));
+    private readonly IDotNetObjectReferenceConverterRoots _dotNetObjectReferenceConverters =
+        dotNetObjectReferenceConverters ?? throw new ArgumentNullException(nameof(dotNetObjectReferenceConverters));
 
     public void Expand(ReachabilitySession session)
     {
@@ -102,6 +105,15 @@ internal sealed class MemberReachabilityExpander(
             foreach (var constructor in constructors)
             {
                 session.AddMethodDescriptor(constructor);
+            }
+        }
+        foreach (var (type, members) in _dotNetObjectReferenceConverters.Read(session))
+        {
+            session.AddRuntimeType(type);
+            session.AddConstructedType(type);
+            foreach (var member in members)
+            {
+                session.AddMethodDescriptor(member);
             }
         }
         var memberDescriptorPlan = _memberDescriptors.Build(

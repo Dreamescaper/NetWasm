@@ -145,6 +145,9 @@ internal sealed class ManagedInliningResolver(
             ReachabilityMarkers.IsMarker(method) ||
             // The attribute query lowering reads these calls' targets and filters.
             Attributes.AttributeQueryApis.IsQuery(method) ||
+            // The Type.GetType rewriter reads these calls' constant names after the closure; an inlined callee would
+            // hide the call from it.
+            TypeGetTypeCall.IsTypeGetType(method) ||
             method.CanonicalName == request.Caller.CanonicalName ||
             !HasSupportedCallMetadata(request.Call, method))
         {

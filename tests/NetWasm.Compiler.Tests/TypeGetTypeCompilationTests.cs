@@ -57,6 +57,38 @@ public sealed class TypeGetTypeCompilationTests
     }
 
     [Fact]
+    public void ClosedGenericOnlyNamedByStringIsFoundUnderOz()
+    {
+        using var assets = TestAssets.Create();
+        var assembly = assets.CompileSource("TypeGetTypeAssembly", """
+            using System;
+
+            namespace TypeGetTypeFixture
+            {
+                internal sealed class Box<T> { public Box() { } }
+
+                public static class EntryPoint
+                {
+                    public static int Run(int input)
+                    {
+                        Type? box = Type.GetType(
+                            "TypeGetTypeFixture.Box`1[[System.Int32, NetWasm.CoreLib]], TypeGetTypeAssembly");
+                        Type made = typeof(Box<>).MakeGenericType(typeof(int));
+                        return input + (box is not null && box == made ? 1 : 0);
+                    }
+                }
+            }
+            """);
+        var result = NetWasmCompiler.Compile(new CompilerOptions(
+            assembly, [assets.CoreLib], "TypeGetTypeFixture.EntryPoint", "Run", [],
+            Optimization: FinalWasmOptimization.Oz));
+
+        CompilerTestSupport.ValidateWithNode(result.ApplicationModule, assets.Directory);
+        Assert.Equal(5 + 1, CompilerTestSupport.ExecuteWithStandardWasiNode(result.ApplicationModule,
+            assets.Directory, 5, WasmTarget.Wasm32, result.StaticDataEnd));
+    }
+
+    [Fact]
     public void ClosedGenericOnlyNamedByStringIsFoundAndMakeGenericTypeFindsIt()
     {
         using var assets = TestAssets.Create();

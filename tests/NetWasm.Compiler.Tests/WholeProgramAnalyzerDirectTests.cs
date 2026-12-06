@@ -1085,7 +1085,7 @@ public sealed class WholeProgramAnalyzerDirectTests
                     new NoDynamicallyAccessedMemberRoots(), new NoTypeValueFlow(),
                     new NoOpenGenericImplementationRoots(),
                     new NoErasedTypeRoots(), new NoTypeNameRoots(),
-                    new NoDotNetObjectReferenceConverterRoots()),
+                    new NoDotNetObjectReferenceConverterRoots(), new NoRouteTypeRoots()),
                 Make<TypeFactsReachabilityExpander>(
                     TypeFactsPlanner ?? new RuntimeTypeFactsClosurePlanner(baseTypes, typeDefinitions, typeIdentities,
                         new NoImplementedInterfaces()), typeIdentities, VerifiesRoundReuse),
@@ -1474,6 +1474,11 @@ public sealed class WholeProgramAnalyzerDirectTests
     private sealed class NoImplementedInterfaces : IImplementedInterfaceResolver
     {
         public ImmutableArray<CliTypeIdentity> GetInterfaces(CliTypeIdentity type) => [];
+    }
+
+    private sealed class NoRouteTypeRoots : IRouteTypeRoots
+    {
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read() => [];
     }
 
     private sealed class NoDotNetObjectReferenceConverterRoots : IDotNetObjectReferenceConverterRoots

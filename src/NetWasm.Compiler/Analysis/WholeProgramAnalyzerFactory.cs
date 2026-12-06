@@ -344,6 +344,9 @@ internal sealed class WholeProgramAnalyzerFactory(
             typeDefinitions, typeIdentities, methodInstances, accessedMemberRoots);
         var dotNetObjectReferenceConverters = new DotNetObjectReferenceConverterRoots(typeFinder, typeIdentities,
             accessedMemberRoots);
+        var memberAttributes = new MemberAccessAttributeReader(metadata, typeDefinitions, typeIdentities);
+        var routeTypes = new RouteTypeRoots(metadata, typeFinder, typeDefinitions, typeIdentities, relationships,
+            methodRepository, methodInstances, memberAttributes);
         var receiverFlowServices = new ReceiverFlow.ReceiverFlowServices(calls, types, fieldRepository,
             delegateTypeRecognizer, dispatchSiteKeys, relationships, relationshipKeys, intrinsics,
             new ReceiverFlow.RuntimeWrittenFields(typeRepository),
@@ -439,7 +442,7 @@ internal sealed class WholeProgramAnalyzerFactory(
                         methodRepository, methodInstances),
                     new ErasedTypeRoots(typeDefinitions, methodRepository, methodInstances),
                     new TypeNameRoots(typeDefinitions, methodRepository, methodInstances),
-                    dotNetObjectReferenceConverters),
+                    dotNetObjectReferenceConverters, routeTypes),
                 new TypeFactsReachabilityExpander(typeFactsClosure, typeIdentities, verifiesRoundReuse),
                 steps),
             programBuilder,

@@ -22,6 +22,11 @@ public sealed class MemberAccessAttributeReader
             new MetadataSignatureTypeResolver(new MetadataTypeResolver(definitions), identities));
     }
 
+    public ImmutableArray<CustomAttributeDescriptor> ReadType(TypeDefinitionModel type, string attributeName) =>
+        _reader.Type(type.Key) is var (source, definition)
+            ? _reader.Read(source, definition.GetCustomAttributes(), attributeName)
+            : [];
+
     public ImmutableArray<CustomAttributeDescriptor> ReadMethod(MethodDefinitionModel method, string attributeName) =>
         _reader.Method(method.Key) is var (source, definition)
             ? _reader.Read(source, definition.GetCustomAttributes(), attributeName)
@@ -102,6 +107,18 @@ public sealed class MemberAccessAttributeReader
                 return null;
             }
             return (source, source.Reader.GetMethodDefinition((MethodDefinitionHandle)handle));
+        }
+
+        public (MetadataAssemblySnapshot Source, TypeDefinition Definition)? Type(EntityKey key)
+        {
+            var handle = MetadataTokens.Handle(key.MetadataToken);
+            if (handle.IsNil || handle.Kind != HandleKind.TypeDefinition ||
+                !Sources.TryGetValue(key.Assembly, out var source) ||
+                MetadataTokens.GetRowNumber((TypeDefinitionHandle)handle) > source.Reader.TypeDefinitions.Count)
+            {
+                return null;
+            }
+            return (source, source.Reader.GetTypeDefinition((TypeDefinitionHandle)handle));
         }
 
         public (MetadataAssemblySnapshot Source, FieldDefinition Definition)? Field(EntityKey key)

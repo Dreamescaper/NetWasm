@@ -311,9 +311,7 @@ internal sealed class TypeValueFlowAnalyzer(
     // depend on the closure reaching the render method before the analysis budget is spent.
     private void ScanRenderTokens(MethodInstanceModel method)
     {
-        if (method.Definition.Key.Assembly.Name != "MudSample" ||
-            !method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal) ||
-            !_renderScanned.Add(method.CanonicalName))
+        if (!IsRenderMethod(method) || !_renderScanned.Add(method.CanonicalName))
         {
             return;
         }
@@ -331,6 +329,12 @@ internal sealed class TypeValueFlowAnalyzer(
         }
     }
 
+    // A render method names the components and layouts it opens with type tokens; their public constructors must be
+    // there because the renderer instantiates them by Type. The scan covers every assembly's render methods, since an
+    // application's pages and layouts are ordinary components wherever they are compiled.
+    private static bool IsRenderMethod(MethodInstanceModel method) =>
+        method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal);
+
     private int Score(MethodInstanceModel method)
     {
         var name = method.CanonicalName;
@@ -338,8 +342,7 @@ internal sealed class TypeValueFlowAnalyzer(
         {
             return known;
         }
-        var score = method.Definition.Key.Assembly.Name == "MudSample" &&
-            method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal) ? 4 : 0;
+        var score = IsRenderMethod(method) ? 4 : 0;
         var declaring = TypeName(method.Definition.DeclaringType);
         if (declaring.StartsWith("Microsoft.AspNetCore.Components.", StringComparison.Ordinal) &&
             (declaring.Contains("ParameterView", StringComparison.Ordinal) ||
@@ -585,8 +588,7 @@ internal sealed class TypeValueFlowAnalyzer(
             case CilOperation.LoadTypeToken:
                 if (TypeOperand(instruction, method) is { } tokenType)
                 {
-                    if (method.Definition.Key.Assembly.Name == "MudSample" &&
-                        method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal))
+                    if (IsRenderMethod(method))
                     {
                         Root(DynamicallyAccessedMemberTypes.PublicConstructors, TypeFlowValue.OfType(tokenType));
                     }
@@ -601,8 +603,7 @@ internal sealed class TypeValueFlowAnalyzer(
                 var handle = Pop(stack);
                 if (TypeOperand(instruction, method) is { } materialized)
                 {
-                    if (method.Definition.Key.Assembly.Name == "MudSample" &&
-                        method.Definition.Name.Contains("BuildRenderTree", StringComparison.Ordinal))
+                    if (IsRenderMethod(method))
                     {
                         Root(DynamicallyAccessedMemberTypes.PublicConstructors, TypeFlowValue.OfType(materialized));
                     }

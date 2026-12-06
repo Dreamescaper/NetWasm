@@ -33,5 +33,10 @@ namespace System.Runtime.CompilerServices
         internal static PlatformNotSupportedException UnknownDelegateType() => new(
             "A delegate's Invoke metadata is available only for a delegate type known when compiling, " +
             "such as a variable of that delegate type; this delegate's type is known only at run time.");
+
+        internal static PlatformNotSupportedException UnknownDelegateType(Type delegateType) => new(
+            "A delegate's Invoke metadata is available only for a delegate type known when compiling, " +
+            "such as a variable of that delegate type; this delegate's type is known only at run time. " +
+            "The runtime delegate type was '" + delegateType + "'.");
     }
 }

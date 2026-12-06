@@ -33,27 +33,56 @@ namespace System
         // reference, which variance makes a Func<object?>. Any other needs its type's Invoke metadata.
         protected virtual object? DynamicInvokeImpl(object?[]? args)
         {
-            if (this is not Action and not Func<object?>)
-            {
-                throw Runtime.CompilerServices.DelegateMetadata.UnknownDelegateType();
-            }
-            if (args is { Length: not 0 })
-            {
-                throw new Reflection.TargetParameterCountException("Parameter count mismatch.");
-            }
+            args ??= [];
             try
             {
-                if (this is Action action)
+                switch (this)
                 {
-                    action();
-                    return null;
+                    case Action action when args.Length == 0:
+                        action();
+                        return null;
+                    case Func<object?> result when args.Length == 0:
+                        return result();
+                    case Action<object?> objectOne when args.Length == 1:
+                        objectOne(args[0]);
+                        return null;
+                    case Action<string?> stringOne when args.Length == 1:
+                        stringOne((string?)args[0]);
+                        return null;
+                    case Action<bool> boolOne when args.Length == 1:
+                        boolOne((bool)args[0]!);
+                        return null;
+                    case Action<int> intOne when args.Length == 1:
+                        intOne((int)args[0]!);
+                        return null;
+                    case Action<long> longOne when args.Length == 1:
+                        longOne((long)args[0]!);
+                        return null;
+                    case Action<double> doubleOne when args.Length == 1:
+                        doubleOne((double)args[0]!);
+                        return null;
+                    case Func<object?, object?> one when args.Length == 1:
+                        return one(args[0]);
+                    case Action<object?, object?> setOne when args.Length == 2:
+                        setOne(args[0], args[1]);
+                        return null;
+                    case Func<object?, object?, object?> two when args.Length == 2:
+                        return two(args[0], args[1]);
+                    case Action<object?, object?, object?> setTwo when args.Length == 3:
+                        setTwo(args[0], args[1], args[2]);
+                        return null;
+                    case Func<object?, object?, object?, object?> three when args.Length == 3:
+                        return three(args[0], args[1], args[2]);
+                    case Action<object?, object?, object?, object?> setThree when args.Length == 4:
+                        setThree(args[0], args[1], args[2], args[3]);
+                        return null;
                 }
-                return ((Func<object?>)this)();
             }
             catch (Exception exception)
             {
                 throw new Reflection.TargetInvocationException(exception);
             }
+            throw Runtime.CompilerServices.DelegateMetadata.UnknownDelegateType(GetType());
         }
 
         public object? DynamicInvoke(params object?[]? args) => DynamicInvokeImpl(args);

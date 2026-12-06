@@ -31,7 +31,7 @@ public sealed class NetWasmLogger : ILogger
 // so the sample supplies source-generated metadata for the interop types it uses and composes it ahead of the runtime's
 // interop resolver after the host is built.
 [JsonSourceGenerationOptions(
-    GenerationMode = JsonSourceGenerationMode.Metadata,
+    GenerationMode = JsonSourceGenerationMode.Serialization,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(MudBlazor.Services.ResizeOptions))]

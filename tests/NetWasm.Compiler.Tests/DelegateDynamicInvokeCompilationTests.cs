@@ -93,7 +93,7 @@ public sealed class DelegateDynamicInvokeCompilationTests
     [Theory]
     [InlineData(WasmTarget.Wasm32)]
     [InlineData(WasmTarget.Wasm64)]
-    public void DynamicInvokeThroughDelegateRunsOnlyWhatOneSignatureCovers(WasmTarget target)
+    public void DynamicInvokeThroughDelegateRunsEverySupportedDelegateTypeTheProgramCarries(WasmTarget target)
     {
         using var assets = TestAssets.Create();
         var assembly = assets.CompileOptimizedSource("DynamicInvokeUnknownType", """
@@ -136,11 +136,11 @@ public sealed class DelegateDynamicInvokeCompilationTests
                         Outcome(count + count, null, result => result is null && _calls == 3),
                         Outcome(new Func<string>(() => throw new InvalidOperationException()), null, _ => false),
                         Outcome(count, [input], _ => false),
-                        Outcome(new Func<int>(() => input), null, _ => false),
-                        Outcome(new Factory(() => "value"), null, _ => false),
-                        Outcome(new Func<int, int>(value => value), [input], _ => false),
+                        Outcome(new Func<int>(() => input), null, result => result is int value && value == input),
+                        Outcome(new Factory(() => "value"), null, result => (string?)result == "value"),
+                        Outcome(new Func<int, int>(value => value), [input], result => result is int value && value == input),
                     };
-                    var expected = new[] { 1, 1, 1, 2, 3, 4, 4, 4 };
+                    var expected = new[] { 1, 1, 1, 2, 3, 1, 1, 1 };
                     var passed = 0;
                     for (var index = 0; index < outcomes.Length; index++)
                     {

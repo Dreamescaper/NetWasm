@@ -23,6 +23,15 @@ namespace System.Runtime.CompilerServices
                 target ?? throw new NullReferenceException(),
                 args);
 
+        // Delegate.DynamicInvoke on a delegate whose type the program carries but the call site does not name: the
+        // compiler compares the runtime type and passes that delegate type's Invoke, so one intrinsic call answers
+        // every such type (the generic form above would instantiate per delegate type).
+        internal static object? DynamicInvokeAny(MethodInfo invoke, Delegate target, object?[]? args) =>
+            RuntimeMemberExecution.InvokeDelegate(
+                invoke,
+                target ?? throw new NullReferenceException(),
+                args);
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern RuntimeMethodHandle InvokeMethodHandle<TDelegate>();
 

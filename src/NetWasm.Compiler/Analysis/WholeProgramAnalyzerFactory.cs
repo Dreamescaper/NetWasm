@@ -150,6 +150,12 @@ internal sealed class WholeProgramAnalyzerFactory(
         // follows the reductions' rewrites, which can change the program's run-time types: each round lowers the query
         // again.
         growing.Add(parts.RuntimeTypeAttributeQueries);
+        // Correctness too: Delegate.DynamicInvoke on a receiver the call site types as Delegate or MulticastDelegate
+        // knows the delegate type only at run time; the program's supported delegate types answer it, each through
+        // DelegateMetadata.DynamicInvoke<TDelegate>, which converts the arguments and wraps what the target throws.
+        growing.Add(new RuntimeDelegateDynamicInvokeReducer(calls, typeFinder, typeDefinitions, methodRepository,
+            methodInstances, delegateTypeRecognizer, nullableTypes,
+            new NetWasm.Compiler.Analysis.Attributes.AttributeQueryBodyRewriter()));
         // Correctness too: Type.GetProperties answers from the properties the closure keeps, which grow with it.
         growing.Add(new Reachability.RuntimeTypeMemberTableReducer(parts.PropertyAttributes));
         // Correctness too: a lowered method's await of a virtual or interface call asks the override that runs to take

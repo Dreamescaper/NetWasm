@@ -78,7 +78,13 @@ namespace System.Runtime.InteropServices.WebAssembly
     {
         public override IStandardStreams StandardStreams => new WasiStandardStreams();
 
-        public override IClock Clock => new WasiClock();
+        // The wall clock imports the Component Model's wasi:clocks/system-clock, which a component's event loop or a
+        // JavaScript host binds; a raw core module run by a plain WASI host binds neither, so it has no clock (a
+        // program may declare its own platform) rather than a WIT import the host cannot provide.
+        public override IClock Clock =>
+            PlatformWorld.ImportsEventLoop() || PlatformWorld.HasHostEventLoop()
+                ? new WasiClock()
+                : base.Clock;
 
         public override IRandomSource Random =>
             new Cryptography.WasiCryptographicallySecureRandomByteFiller(new Cryptography.WasiRandomBytesInvoker());

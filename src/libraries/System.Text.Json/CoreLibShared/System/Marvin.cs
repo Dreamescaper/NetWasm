@@ -248,7 +248,11 @@ namespace System
         private static unsafe ulong GenerateSeed()
         {
             ulong seed;
-#if SYSTEM_PRIVATE_CORELIB
+#if NETWASM
+            // NetWasm: the seed comes from the runtime's random-seed import, as CoreLib's Marvin uses it, so
+            // randomized hashing reaches no WASI random import and needs no selected WIT world.
+            seed = MarvinSeedRuntime.Get();
+#elif SYSTEM_PRIVATE_CORELIB
             Interop.GetRandomBytes((byte*)&seed, sizeof(ulong));
 #else
             byte[] seedBytes = new byte[sizeof(ulong)];
@@ -273,4 +277,14 @@ namespace System
         }
 #endif
     }
+
+#if NETWASM
+    // NetWasm: the runtime's random-seed import; the compiler lowers Get to the runtime's random_seed. The compiler
+    // matches it by its full name, as it matches CoreLib's declaration.
+    internal static class MarvinSeedRuntime
+    {
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern ulong Get();
+    }
+#endif
 }

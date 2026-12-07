@@ -330,11 +330,12 @@ namespace System.Runtime.InteropServices
             _timeZoneCatalogSnapshot = snapshot ?? throw new ArgumentNullException();
         }
 
-        // The local time zone comes from WASI's environment (TZ) and the time zone asset; a plain
-        // core module has neither, so its local time is UTC.
+        // The local time zone comes from WASI's environment (TZ) and the time zone asset. The asset is read through
+        // the Component Model's asynchronous streams, so only a world that runs its event loop (a component) has one;
+        // a standard WASI core module and a plain core module keep UTC, as they do without WASI.
         internal static void PreflightLocalTime()
         {
-            if (PlatformWorld.ProvidesWasi())
+            if (PlatformWorld.ProvidesWasi() && PlatformWorld.ImportsEventLoop())
             {
                 WasiPlatformServicesComposition.CreateLocalTimePreflightValidator().Validate();
             }

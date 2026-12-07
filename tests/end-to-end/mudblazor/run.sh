@@ -14,8 +14,11 @@ set -euo pipefail
 fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$fixture/../../.." && pwd)"
 work="${MUDBLAZOR_WORK:-$(mktemp -d)}"
+# The acceptance run is Oz + Chromium; run-dev.sh selects None + Firefox through these.
+optimization="${MUDBLAZOR_OPTIMIZATION:-}"
+browser="${MUDBLAZOR_BROWSER:-chromium}"
 mkdir -p "$work"
-echo "work directory: $work"
+echo "work directory: $work (optimization: ${optimization:-Oz}, browser: $browser)"
 
 # 1. MudBlazor's template, as `dotnet new mudblazorwasm` writes it, on net11.0.
 if [[ ! -f "$work/MudSample/MudSample.csproj" ]]; then
@@ -24,9 +27,30 @@ if [[ ! -f "$work/MudSample/MudSample.csproj" ]]; then
     sed -i 's|<TargetFramework>net10.0</TargetFramework>|<TargetFramework>net11.0</TargetFramework>|; s|Version="10.\*"|Version="11.0.0"|g' \
         "$work/MudSample/MudSample.csproj"
 fi
-# The non-generic logger the compiler erases Logger<T> to. The sample builds it with the SDK, so it references the
-# logging abstractions naturally (CoreLib cannot).
-cp "$fixture/NetWasmLogger.cs" "$work/MudSample/NetWasmLogger.cs"
+# The fixture's app-side Type.GetType roots: the closed logger/options instantiations dependency injection closes at
+# run time, plus the interop JSON context. The sample builds it with the SDK, so it names the packages naturally.
+rm -f "$work/MudSample/NetWasmLogger.cs"
+cp "$fixture/NetWasmTypeRoots.cs" "$work/MudSample/NetWasmTypeRoots.cs"
+# The Weather page fetches through a source-generated JsonTypeInfo, as a trimmed/NativeAOT app must, instead of the
+# reflection-based GetFromJsonAsync<T>. The DTO moves out of the Razor @code so the source generator can see it.
+cp "$fixture/WeatherJson.cs" "$work/MudSample/WeatherJson.cs"
+python3 - "$work/MudSample/Pages/Weather.razor" <<'PY'
+import sys
+from pathlib import Path
+page = Path(sys.argv[1])
+text = page.read_text()
+if 'GetFromJsonAsync<WeatherForecast[]>("sample-data/weather.json")' in text:
+    text = text.replace(
+        'forecasts = await Http.GetFromJsonAsync<WeatherForecast[]>("sample-data/weather.json");',
+        'forecasts = await Http.GetFromJsonAsync("sample-data/weather.json", '
+        'WeatherJsonContext.Default.WeatherForecastArray);')
+if "public class WeatherForecast" in text:
+    start = text.index("    public class WeatherForecast")
+    end = text.index("\n    }\n", start) + len("\n    }\n")
+    page.write_text(text[:start] + text[end:])
+else:
+    page.write_text(text)
+PY
 # The fixture supplies source-generated metadata for MudBlazor's JS interop DTOs and inserts it into the runtime's
 # options after the host is built. Patch the template's Program.cs so the sample owns that hook.
 python3 - "$work/MudSample/Program.cs" <<'PY'
@@ -59,7 +83,8 @@ if "NetWasm startup exception:" not in text:
             + "    Console.Error.WriteLine(exception.ToString());\n"
             + "    throw;\n}"
             + text[block_end:])
-    program.write_text(text)PY
+    program.write_text(text)
+PY
 dotnet publish "$work/MudSample/MudSample.csproj" -c Release -o "$work/MudSample/publish"
 
 # 2. The template's assemblies as a NetWasm JsModule, compiled by this repository's nwc.
@@ -70,10 +95,15 @@ cat > "$work/host/nwc" <<NWC
 exec "$(command -v dotnet)" "$repo/src/NetWasm.Compiler.Cli/bin/Release/net10.0/nwc.dll" "\$@"
 NWC
 chmod +x "$work/host/nwc"
+publish_arguments=()
+if [[ -n "$optimization" ]]; then
+    publish_arguments+=("-p:NetWasmOptimization=$optimization")
+fi
 dotnet publish "$work/host/MudSample.NetWasm.csproj" -c Release -o "$work/host/publish" \
     "-p:MudSampleBin=$work/MudSample/bin/Release/net11.0" "-p:NetWasmRepository=$repo/" \
     "-p:NetWasmCompilerPath=$work/host/nwc" \
-    "-p:NetWasmHostingJavaScriptRoot=$repo/src/NetWasm.Hosting/JavaScript"
+    "-p:NetWasmHostingJavaScriptRoot=$repo/src/NetWasm.Hosting/JavaScript" \
+    "${publish_arguments[@]}"
 python3 "$fixture/patch-bundle.py" "$work/host/publish/browser"
 
 # 3. The site: the template's published wwwroot, the NetWasm deployment, and NetWasm's dotnet.js.
@@ -93,6 +123,6 @@ html = re.sub(r'<script type="importmap">.*?</script>', '', page.read_text(), fl
 page.write_text(re.sub(r'\s*<link href="_framework/dotnet\.[^"]*" rel="preload"[^>]*/>', '', html))
 PY
 
-# 4. Chromium: the home page renders, and the Counter page counts.
+# 4. The browser check: Home, Counter and Weather (Chromium for acceptance, Firefox for run-dev.sh).
 mkdir -p "$work/screenshots"
-node "$fixture/serve-and-test.mjs" "$site" "$work/screenshots"
+MUDBLAZOR_BROWSER="$browser" node "$fixture/serve-and-test.mjs" "$site" "$work/screenshots"

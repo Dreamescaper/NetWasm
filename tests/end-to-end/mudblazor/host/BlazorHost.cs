@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Zion Sati and NetWasm contributors (https://github.com/zion-sati/NetWasm).
 // SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
 
+using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
@@ -13,7 +14,17 @@ public static partial class BlazorHost
     [JSExport]
     public static Task RunMain()
     {
-        PreserveTypes(null);
+        // A missing Type.GetType root is a fixture error; report it before the export boundary reduces it to a type id.
+        try
+        {
+            PreserveTypes(null);
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine("NetWasm type roots exception:");
+            Console.Error.WriteLine(exception.ToString());
+            throw;
+        }
         return Main(null, []);
     }
 

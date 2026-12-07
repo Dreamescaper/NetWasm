@@ -1,8 +1,11 @@
 // Copyright (c) 2026 Zion Sati and NetWasm contributors (https://github.com/zion-sati/NetWasm).
 // SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
 
-// Serves a site directory and drives it in Chromium: the MudBlazor template's home page renders, the Counter page
-// counts, and the page logs no errors. Usage: node serve-and-test.mjs <site directory> <screenshot directory>
+// Serves a site directory and drives it in Chromium (or the engine in MUDBLAZOR_BROWSER): the MudBlazor template's
+// home page renders, the Counter page counts, and the Weather page renders a forecast row through the fixture's
+// source-generated JSON context. Home and Counter must log no errors; Weather's remaining MudBlazor-internal errors
+// are printed for the next managed gap.
+// Usage: node serve-and-test.mjs <site directory> <screenshot directory>
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -10,7 +13,12 @@ import { extname, join, normalize } from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(new URL("../../../package.json", import.meta.url));
-const { chromium } = require("playwright");
+const playwright = require("playwright");
+// MUDBLAZOR_BROWSER picks the engine; the acceptance run uses Chromium, the dev profile Firefox.
+const engine = process.env.MUDBLAZOR_BROWSER ?? "chromium";
+if (playwright[engine] === undefined) {
+  throw new Error(`unknown MUDBLAZOR_BROWSER '${engine}'; use chromium, firefox or webkit`);
+}
 const [site, shots = site] = process.argv.slice(2);
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
@@ -31,9 +39,10 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ headless: true });
+const browser = await playwright[engine].launch({ headless: true });
 const errors = [];
 try {
+  console.log(`Browser: ${engine}`);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on("pageerror", error => errors.push(`pageerror: ${error.stack ?? error}`));
   page.on("console", message => {
@@ -59,8 +68,22 @@ try {
   }
   await page.screenshot({ path: join(shots, "counter.png"), fullPage: true });
   console.log("Counter counted to 2.");
+  // Home and Counter must be clean; Weather's remaining MudBlazor-internal errors are reported, not fatal.
   assert.deepEqual(errors, []);
-  console.log("MudBlazor sample runs in Chromium on NetWasm.");
+  // Weather: the template's weather.json through the fixture's source-generated JsonTypeInfo.
+  await page.goto(`${origin}/weather`, { waitUntil: "domcontentloaded" });
+  await page.getByText("Weather forecast").first().waitFor({ timeout: 60_000 });
+  await page.locator("tbody tr").first().waitFor({ timeout: 60_000 });
+  const weatherRow = await page.locator("tbody tr").first().innerText();
+  if (!/Freezing|Bracing|Chilly|Cool|Mild|Warm|Balmy|Hot|Sweltering|Scorching/.test(weatherRow)) {
+    throw new Error(`the weather table's first row is not a forecast: ${weatherRow}`);
+  }
+  await page.screenshot({ path: join(shots, "weather.png"), fullPage: true });
+  console.log("Weather rendered.");
+  if (errors.length) {
+    console.log(`Weather reported ${errors.length} console error line(s) from MudBlazor internals:`);
+  }
+  console.log(`${engine}: Home, Counter and Weather ran on NetWasm.`);
 } finally {
   if (errors.length) console.log("ERRORS:\n" + errors.join("\n"));
   await browser.close();

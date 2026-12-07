@@ -192,12 +192,6 @@ public partial class Type
         {
             throw new ArgumentException("The number of generic arguments provided doesn't equal the arity of the generic type definition.", "instantiation");
         }
-        // An erased generic definition closes to its non-generic stand-in, which the program already compiled: a
-        // closed-world container asks for instantiations the compiler could not enumerate.
-        if (HasFlag(RuntimeTypeFactsFlags.ErasedGenericDefinition))
-        {
-            return GetTypeFromSemanticId(RuntimeTypeTable.ErasedTarget(SemanticTypeId));
-        }
         return FindConstructedType(SemanticTypeId, arguments) ?? throw NotInProgram(Instantiation(this, typeArguments));
     }
 

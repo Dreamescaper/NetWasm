@@ -40,13 +40,6 @@ internal sealed class ReachabilityLedger
     // Types a reached Type.GetType names by constant string; their constructors are rooted for reflection.
     internal ImmutableHashSet<CliTypeIdentity>.Builder TypeNameRoots { get; } =
         ImmutableHashSet.CreateBuilder<CliTypeIdentity>();
-    // Closed service types the program's DI code names (GetRequiredService<T>, Add<T> registrations), the targets an
-    // open generic registration may close over.
-    internal ImmutableHashSet<CliTypeIdentity>.Builder ServiceRequests { get; } =
-        ImmutableHashSet.CreateBuilder<CliTypeIdentity>();
-    // Open registrations the program builds: (service definition, implementation definition).
-    internal ImmutableHashSet<(CliTypeIdentity Service, CliTypeIdentity Implementation)>.Builder OpenRegistrations { get; } =
-        ImmutableHashSet.CreateBuilder<(CliTypeIdentity Service, CliTypeIdentity Implementation)>();
     internal ImmutableHashSet<EntityKey>.Builder RuntimeTypeDefinitions { get; } =
         ImmutableHashSet.CreateBuilder<EntityKey>();
     internal ImmutableDictionary<string, FieldInstanceModel>.Builder ConstructedFields { get; } =

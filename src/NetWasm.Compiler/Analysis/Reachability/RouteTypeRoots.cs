@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using NetWasm.Compiler.Core;
 using NetWasm.Compiler.Core.Types;
@@ -13,7 +14,11 @@ namespace NetWasm.Compiler.Analysis.Reachability;
 
 internal interface IRouteTypeRoots
 {
-    IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read();
+    // The page, its public constructors, and the members the renderer's property activator enumerates: the
+    // component's own and inherited properties ([Inject]-able services among them). RouteView opens a page by its
+    // run-time Type, so no statically named component keeps them for it.
+    IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors,
+        ImmutableArray<MethodInstanceModel> Members)> Read();
 }
 
 // Blazor's RouteTableFactory scans AppAssembly.ExportedTypes and keeps the IComponent types carrying [Route]. In a
@@ -28,16 +33,19 @@ internal sealed class RouteTypeRoots(
     ITypeRelationshipClassifier relationships,
     IMethodRepository methods,
     IMethodInstanceResolver instances,
-    MemberAccessAttributeReader attributes) : IRouteTypeRoots
+    MemberAccessAttributeReader attributes,
+    DynamicallyAccessedMemberRoots accessedMembers) : IRouteTypeRoots
 {
     private const string RouteAttribute = "Microsoft.AspNetCore.Components.RouteAttribute";
     private const string ComponentInterface = "Microsoft.AspNetCore.Components.IComponent";
 
     private CliTypeIdentity? _component;
     private bool _resolved;
-    private ImmutableArray<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> _routes;
+    private ImmutableArray<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors,
+        ImmutableArray<MethodInstanceModel> Members)> _routes;
 
-    public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read()
+    public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors,
+        ImmutableArray<MethodInstanceModel> Members)> Read()
     {
         if (_routes.IsDefault)
         {
@@ -46,7 +54,8 @@ internal sealed class RouteTypeRoots(
         return _routes;
     }
 
-    private IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> ReadCore()
+    private IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors,
+        ImmutableArray<MethodInstanceModel> Members)> ReadCore()
     {
         if (Component() is not { } component)
         {
@@ -98,7 +107,10 @@ internal sealed class RouteTypeRoots(
                 }
                 if (constructors.Count > 0)
                 {
-                    yield return (type, constructors.ToImmutable());
+                    var members = accessedMembers.Read(
+                        DynamicallyAccessedMemberTypes.PublicProperties |
+                        DynamicallyAccessedMemberTypes.NonPublicProperties, type);
+                    yield return (type, constructors.ToImmutable(), members);
                 }
             }
         }

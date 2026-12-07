@@ -366,11 +366,6 @@ public sealed class CliTypeIdentity : IEquatable<CliTypeIdentity>
     {
         ArgumentNullException.ThrowIfNull(genericType);
         typeArguments = typeArguments.IsDefault ? [] : typeArguments;
-        // An erased definition has no closed instantiations: the stand-in stands for every one of them.
-        if (CliTypeErasures.TryGetErasedTarget(genericType, out var erased))
-        {
-            return erased;
-        }
         var key = new InstantiationKey(genericType, typeArguments);
         return s_instantiations.TryGetValue(key, out var shared)
             ? shared

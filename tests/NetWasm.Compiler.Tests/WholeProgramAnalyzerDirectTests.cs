@@ -1083,8 +1083,7 @@ public sealed class WholeProgramAnalyzerDirectTests
                     new FixedMemberExecutionPlanner(MemberExecution), _dispatchTargets,
                     new DispatchTargetBodyClassifier(new NoRuntimeIntrinsics()),
                     new NoDynamicallyAccessedMemberRoots(), new NoTypeValueFlow(),
-                    new NoOpenGenericImplementationRoots(),
-                    new NoErasedTypeRoots(), new NoTypeNameRoots(),
+                    new NoTypeNameRoots(),
                     new NoDotNetObjectReferenceConverterRoots(), new NoRouteTypeRoots()),
                 Make<TypeFactsReachabilityExpander>(
                     TypeFactsPlanner ?? new RuntimeTypeFactsClosurePlanner(baseTypes, typeDefinitions, typeIdentities,
@@ -1478,7 +1477,8 @@ public sealed class WholeProgramAnalyzerDirectTests
 
     private sealed class NoRouteTypeRoots : IRouteTypeRoots
     {
-        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read() => [];
+        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors,
+            ImmutableArray<MethodInstanceModel> Members)> Read() => [];
     }
 
     private sealed class NoDotNetObjectReferenceConverterRoots : IDotNetObjectReferenceConverterRoots
@@ -1495,19 +1495,6 @@ public sealed class WholeProgramAnalyzerDirectTests
     private sealed class NoDynamicallyAccessedMemberRoots : IDynamicallyAccessedMemberRoots
     {
         public IEnumerable<MethodInstanceModel> Read(MethodInstanceModel method) => [];
-    }
-
-    private sealed class NoOpenGenericImplementationRoots : IOpenGenericImplementationRoots
-    {
-        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read(
-            IEnumerable<CliTypeIdentity> serviceRequests, IEnumerable<CliTypeIdentity> reflectedTypes,
-            IEnumerable<(CliTypeIdentity Service, CliTypeIdentity Implementation)> registrations,
-            object scope) => [];
-    }
-
-    private sealed class NoErasedTypeRoots : IErasedTypeRoots
-    {
-        public IEnumerable<(CliTypeIdentity Type, ImmutableArray<MethodInstanceModel> Constructors)> Read() => [];
     }
 
     private sealed class NoTypeNameRoots : ITypeNameRoots

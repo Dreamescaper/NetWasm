@@ -287,12 +287,6 @@ internal sealed class TypeRelationshipKeyResolver(
 
     private string Key(CliTypeIdentity type)
     {
-        // A marker interface is filed by the base interface its implementations satisfy, as the classifier's rule
-        // compares them with that base: a candidate implementing ILogger must be considered for ILogger<T>.
-        if (CliTypeErasures.TryGetMarkerBase(type, out var markerBase))
-        {
-            return Key(markerBase);
-        }
         return type.Shape switch
         {
             CliTypeShape.SzArray or CliTypeShape.Array => ArrayKey,

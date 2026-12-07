@@ -47,12 +47,6 @@ internal sealed record ReachabilityInstructionAnalysis(
     // The types a reached Type.GetType names by constant string, rooted with their public constructors.
     public ImmutableArray<CliTypeIdentity> TypeNameRoots { get; init; } = [];
 
-    // The closed service types the program's DI code names, which an open generic registration may close over.
-    public ImmutableArray<CliTypeIdentity> ServiceRequests { get; init; } = [];
-
-    // Open registrations the program's DI code builds: (service definition, implementation definition).
-    public ImmutableArray<(CliTypeIdentity Service, CliTypeIdentity Implementation)> OpenRegistrations { get; init; } = [];
-
     public bool RequiresTypeFacts { get; init; }
 
     public bool RequiresGenericArguments { get; init; }

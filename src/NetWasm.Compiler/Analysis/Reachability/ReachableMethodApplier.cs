@@ -78,8 +78,6 @@ internal sealed class ReachableMethodApplier(
         session.State.RequiresAssemblyNames |= analysis.RequiresAssemblyNames;
         session.State.RequiresAssemblyEnumeration |= analysis.RequiresAssemblyEnumeration;
         session.State.TypeNameRoots.UnionWith(analysis.TypeNameRoots);
-        session.State.ServiceRequests.UnionWith(analysis.ServiceRequests);
-        session.State.OpenRegistrations.UnionWith(analysis.OpenRegistrations);
         foreach (var type in analysis.RuntimeTypes)
         {
             session.AddRuntimeType(type);

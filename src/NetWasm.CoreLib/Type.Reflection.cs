@@ -22,11 +22,8 @@ public partial class Type : IReflect
     {
         get
         {
-            if (HasElementType ||
-                HasFlag(RuntimeTypeFactsFlags.MarkerInterface | RuntimeTypeFactsFlags.ErasedGenericDefinition))
+            if (HasElementType)
             {
-                // A marker interface keeps its base interface, and an erased definition its stand-in, in the related
-                // slot, not a declaring type.
                 return null;
             }
             int typeId = RuntimeTypeTable.DeclaringType(SemanticTypeId);

@@ -23,8 +23,6 @@ internal sealed class MemberReachabilityExpander(
     IDispatchTargetBodyClassifier dispatchTargetBodies,
     IDynamicallyAccessedMemberRoots accessedMembers,
     ITypeValueFlow typeValues,
-    IOpenGenericImplementationRoots openGenericImplementations,
-    IErasedTypeRoots erasedTypes,
     ITypeNameRoots typeNameRoots,
     IDotNetObjectReferenceConverterRoots dotNetObjectReferenceConverters,
     IRouteTypeRoots routeTypes) : IMemberReachabilityExpander
@@ -41,10 +39,6 @@ internal sealed class MemberReachabilityExpander(
         throw new ArgumentNullException(nameof(typeValues));
     private readonly IDynamicallyAccessedMemberRoots _accessedMembers = accessedMembers ??
         throw new ArgumentNullException(nameof(accessedMembers));
-    private readonly IOpenGenericImplementationRoots _openGenericImplementations = openGenericImplementations ??
-        throw new ArgumentNullException(nameof(openGenericImplementations));
-    private readonly IErasedTypeRoots _erasedTypes = erasedTypes ??
-        throw new ArgumentNullException(nameof(erasedTypes));
     private readonly ITypeNameRoots _typeNameRoots = typeNameRoots ??
         throw new ArgumentNullException(nameof(typeNameRoots));
     private readonly IDotNetObjectReferenceConverterRoots _dotNetObjectReferenceConverters =
@@ -68,39 +62,6 @@ internal sealed class MemberReachabilityExpander(
         {
             session.AddMethodDescriptor(root);
         }
-        // Service targets are the types a container is actually asked for: the program's GetRequiredService<T> and
-        // registration calls, plus every reflected type's constructor parameters (DI resolves them as services). Not
-        // every constructed generic type: List<T> is not the service an IList<T> parameter asks for just because the
-        // program has both.
-        var serviceRequests = session.State.ServiceRequests.ToArray();
-        var reflectedTypes = session.State.RuntimeTypes
-            // A registration's implementation type is often only a generic method's type argument
-            // (ServiceDescriptor.Singleton<ILoggerFactory, LoggerFactory>()).
-            .Concat(session.State.MethodInstances.Values.SelectMany(method => method.MethodArguments))
-            .ToArray();
-        foreach (var (type, constructors) in _openGenericImplementations.Read(
-            serviceRequests, reflectedTypes, session.State.OpenRegistrations, session))
-        {
-            session.AddRuntimeType(type);
-            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
-            // come from the constructed set as well.
-            session.AddConstructedType(type);
-            foreach (var constructor in constructors)
-            {
-                session.AddMethodDescriptor(constructor);
-            }
-        }
-        foreach (var (type, constructors) in _erasedTypes.Read())
-        {
-            session.AddRuntimeType(type);
-            // A closed instantiation is not one of the definition's EntityKeys, so its type facts and table entry
-            // come from the constructed set as well.
-            session.AddConstructedType(type);
-            foreach (var constructor in constructors)
-            {
-                session.AddMethodDescriptor(constructor);
-            }
-        }
         foreach (var (type, constructors) in _typeNameRoots.Read(session.State.TypeNameRoots))
         {
             session.AddRuntimeType(type);
@@ -119,13 +80,19 @@ internal sealed class MemberReachabilityExpander(
                 session.AddMethodDescriptor(member);
             }
         }
-        foreach (var (type, constructors) in _routeTypes.Read())
+        foreach (var (type, constructors, members) in _routeTypes.Read())
         {
             session.AddRuntimeType(type);
             session.AddConstructedType(type);
             foreach (var constructor in constructors)
             {
                 session.AddMethodDescriptor(constructor);
+            }
+            // The renderer's property activator enumerates the page's properties by reflection (its annotations keep
+            // them for statically named components); [Inject] properties and their accessors must be there.
+            foreach (var member in members)
+            {
+                session.AddMethodDescriptor(member);
             }
         }
         var memberDescriptorPlan = _memberDescriptors.Build(

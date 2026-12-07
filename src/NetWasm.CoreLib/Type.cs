@@ -172,16 +172,6 @@ namespace System
             {
                 return SharedArrays.IsAssignable(this, candidate);
             }
-            // A marker interface carries no members of its own: any implementation of the base interface it extends
-            // satisfies it, as the erased logger stands in for Logger<T>.
-            if ((RuntimeTypeTable.Flags(SemanticTypeId) & RuntimeTypeFactsFlags.MarkerInterface) != 0)
-            {
-                int markerBase = RuntimeTypeTable.MarkerBase(SemanticTypeId);
-                if (markerBase != 0 && InternalIsTypeAssignable(candidate.SemanticTypeId, markerBase) != 0)
-                {
-                    return true;
-                }
-            }
             // The runtime walks the candidate's base chain and its casting lists, as a cast does.
             return InternalIsTypeAssignable(candidate.SemanticTypeId, SemanticTypeId) != 0;
         }
@@ -262,10 +252,6 @@ namespace System
         internal const int GenericTypeParameter = 1 << 14;
         internal const int GenericMethodParameter = 1 << 15;
         internal const int ByRefLike = 1 << 16;
-        // An erased generic definition's non-generic stand-in: MakeGenericType on it returns it.
-        internal const int ErasedGenericDefinition = 1 << 21;
-        // A marker interface any implementation of its base interface satisfies (ILogger<T> and ILogger).
-        internal const int MarkerInterface = 1 << 22;
         internal const int TypeDefinition = 1 << 23;
         // No type is both a pointer and a by-reference type: the two together mark a function pointer type, whose
         // rank field is 1 when its calling convention is unmanaged.

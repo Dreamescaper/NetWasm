@@ -114,8 +114,8 @@ internal sealed class RuntimeTypeTableBuilder(
             ? AssemblyIndex(entryPoint.DeclaringType.Assembly)
             : 0;
         var assemblyTable = ProgramAssemblyTable();
-        // A marker interface carries the base interface its implementations are compared with in the related slot, so
-        // its entry needs the section even where the program never asks for a declaring or element type.
+        // A nested type's declaring type, or an array's/pointer's element, goes in the related slot, so the section is
+        // present even where the program asks for neither kind as a whole.
         var includeRelatedTypes = _program.RequiresDeclaringTypes || _program.RequiresElementTypes ||
             entries.Any(entry => entry.RelatedTypeId != 0);
         var table = _encoder.Encode(new(entries, _target.ObjectReferenceSize,
@@ -162,19 +162,12 @@ internal sealed class RuntimeTypeTableBuilder(
         }
 
         // The declaring type DeclaringType returns, or the element GetElementType returns, as far as
-        // the program can ask for either; an array, pointer or by-reference type has no declaring type. An erased
-        // generic definition puts its stand-in in the slot MakeGenericType returns, and a marker interface the base
-        // interface its implementations satisfy, which CoreLib reads for IsAssignableFrom; DeclaringType hides both.
+        // the program can ask for either; an array, pointer or by-reference type has no declaring type.
         int Related(PendingRuntimeTypeFacts type) =>
-            CliTypeErasures.TryGetErasedTarget(type.Identity, out var erasedTarget) &&
-                type.Identity.Shape == CliTypeShape.Named
-                ? Registered(erasedTarget.CanonicalName, type, "erased definition")
-                : CliTypeErasures.TryGetMarkerBase(type.Identity, out var markerBase)
-                ? Registered(markerBase.CanonicalName, type, "marker base")
-                : _program.RequiresElementTypes && type.Identity.Shape is CliTypeShape.SzArray or CliTypeShape.Array or
-                    CliTypeShape.UnmanagedPointer or CliTypeShape.ManagedByReference
-                    ? Registered(type.Identity.ElementType!.CanonicalName, type, "element")
-                    : _program.RequiresDeclaringTypes ? Declaring(type) : 0;
+            _program.RequiresElementTypes && type.Identity.Shape is CliTypeShape.SzArray or CliTypeShape.Array or
+                CliTypeShape.UnmanagedPointer or CliTypeShape.ManagedByReference
+                ? Registered(type.Identity.ElementType!.CanonicalName, type, "element")
+                : _program.RequiresDeclaringTypes ? Declaring(type) : 0;
 
         int Registered(string canonicalName, PendingRuntimeTypeFacts type, string role) =>
             ids.TryGetValue(canonicalName, out var id)

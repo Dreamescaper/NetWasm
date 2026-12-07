@@ -130,15 +130,21 @@ internal sealed class AttributeQueryMethodSpecializerFactory(
         var ambiguityConstructor = methodInstances.ResolveMethodInstance(ambiguity.Key.Assembly, ambiguity.Key.MetadataToken,
             ambiguity.Name, 0);
         var runtimeTypeQueries = new RuntimeTypeAttributeQueryAcceptor(
-            new RuntimeTypeAttributeQueryResolver(resolver, objectIdentity, typeDefinitions, objectIdentity, attributeIdentity),
-            new RuntimeTypeAttributeCandidateSelector(planner));
+            new RuntimeTypeAttributeQueryResolver(resolver, objectIdentity, typeDefinitions, objectIdentity,
+                attributeIdentity, assemblyType is null ? null : typeIdentities.GetTypeIdentity(assemblyType.Key)),
+            new RuntimeTypeAttributeCandidateSelector(planner),
+            new RuntimeAssemblyAttributeCandidateSelector(planner));
+        var typeAssemblyInstance = typeAssembly is null
+            ? null
+            : methodInstances.ResolveMethodInstance(typeAssembly.Key.Assembly, typeAssembly.Key.MetadataToken,
+                typeAssembly.Name, 0);
         var answers = new AttributeQueryCompileTimeAnswerer(resolver, planner, fragments, ambiguityConstructor);
         return new(
             new AttributeQueryMethodSpecializer(specializer, new AttributeQueryLowerer(calls, classifier, graphs, stacks,
                 provenance, answers, bodies, symbols)),
             new RuntimeTypeAttributeQueryReducer(calls, classifier, graphs, stacks, provenance, runtimeTypeQueries, answers,
                 new RuntimeTypeAttributeDispatchBuilder(fragments), bodies, ambiguityConstructor, nullReference, argumentNull,
-                Constants.ConstantBranchFoldingFactory.Create(graphs)),
+                Constants.ConstantBranchFoldingFactory.Create(graphs), typeAssemblyInstance),
             new UnplannedAttributeQueryFinder(calls, classifier, provenance,
                 new AttributeQueryFallbackClassifier(resolver, planner, runtimeTypeQueries, typeDefinitions, relationships,
                     attributeIdentity, objectIdentity,

@@ -14,6 +14,10 @@ internal sealed record ResolvedAttributeQuery(
     // The assembly whose own attributes ([assembly: ...]) the query reads, in place of a target type.
     public AssemblyIdentity? TargetAssembly { get; init; }
 
+    // An Assembly the compile cannot name: answered by a switch over the program's assemblies, each case planned with
+    // TargetAssembly set to that assembly. Target, TargetModule and TargetAssembly stay unset.
+    public bool RuntimeAssemblyTarget { get; init; }
+
     // The assembly whose module's attributes ([module: ...]) the query reads, in place of a target type.
     public AssemblyIdentity? TargetModule { get; init; }
 

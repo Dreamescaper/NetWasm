@@ -40,12 +40,14 @@ internal sealed class RuntimeTypeAttributeQueryReducer(
     MethodInstanceModel ambiguityConstructor,
     MethodInstanceModel nullReferenceConstructor,
     MethodInstanceModel argumentNullConstructor,
-    IMethodRewriteRule folding) : IReachableProgramReducer
+    IMethodRewriteRule folding,
+    MethodInstanceModel? typeAssembly = null) : IReachableProgramReducer
 {
     // What each round lowered, by method, for the next round. An entry holds only while the program carries its
     // rewrite: a later closure build (a second analysis of the same program) starts from the bodies as read, and its
     // rounds must lower them again rather than take the earlier build's rewrite as done.
     private readonly Dictionary<string, LoweredBody> _lowered = new(StringComparer.Ordinal);
+    private readonly MethodInstanceModel? _typeAssembly = typeAssembly;
 
     public ImmutableDictionary<string, CilMethodBody> Reduce(ReachableProgram program, ReachabilityRoots roots)
     {
@@ -103,8 +105,20 @@ internal sealed class RuntimeTypeAttributeQueryReducer(
                     fragment = dispatch.Build(new(call, ArgumentTypes(method), found, Otherwise(query),
                         query.InheritConstant, query.ResultArrayType, ambiguityConstructor,
                         method.Definition.IsStatic ? argumentNullConstructor : nullReferenceConstructor,
-                        method.Definition.IsStatic ? "element" : null, nextLocal));
+                        method.Definition.IsStatic ? "element" : null, nextLocal, _typeAssembly));
                     cases.Add($"{instruction.Offset}:{string.Join(",", found.Select(found => found.Type.CanonicalName))}");
+                    break;
+                // An Assembly known only at run time: a switch comparing the target with each case's assembly through
+                // the marker type's Type.Assembly, which answers for that assembly as the compile-time lowering does.
+                case RuntimeTypeAttributeQueryDecision.AnsweredAssembly { Query: var assemblyQuery, Cases: var assemblies }:
+                    fragment = dispatch.Build(new(call, ArgumentTypes(method),
+                        [.. assemblies.Select(found => new RuntimeTypeAttributeCase(found.Marker, found.Selection,
+                            IsAssembly: true))],
+                        Otherwise(assemblyQuery), assemblyQuery.InheritConstant, assemblyQuery.ResultArrayType,
+                        ambiguityConstructor,
+                        method.Definition.IsStatic ? argumentNullConstructor : nullReferenceConstructor,
+                        method.Definition.IsStatic ? "element" : null, nextLocal, _typeAssembly));
+                    cases.Add($"{instruction.Offset}:assemblies:{string.Join(",", assemblies.Select(found => found.Assembly.Name))}");
                     break;
                 // Inlining or a constant argument named the target of a query whose own body did not: it is answered at
                 // compile time here, as the lowering answers one its body names, so every level answers it alike. An

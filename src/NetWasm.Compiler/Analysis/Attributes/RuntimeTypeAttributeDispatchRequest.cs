@@ -7,8 +7,10 @@ using NetWasm.Compiler.Core.IntermediateRepresentation.Attributes;
 
 namespace NetWasm.Compiler.Analysis.Attributes;
 
-// One run-time type whose attributes answer the query, and the selection planned for it.
-internal sealed record RuntimeTypeAttributeCase(CliTypeIdentity Type, AttributeQueryEntry Selection);
+// One run-time type whose attributes answer the query (or, for an assembly case, that assembly's marker type), and
+// the selection planned for it.
+internal sealed record RuntimeTypeAttributeCase(CliTypeIdentity Type, AttributeQueryEntry Selection,
+    bool IsAssembly = false);
 
 // A query whose target is a Type known only at run time: each case is a run-time type of the program that carries the
 // filter attribute, and Otherwise answers for every other type. A null target throws NullReferenceException for an
@@ -23,4 +25,5 @@ internal sealed record RuntimeTypeAttributeDispatchRequest(
     MethodInstanceModel? AmbiguityConstructor,
     MethodInstanceModel NullTargetException,
     string? NullArgumentName,
-    int FirstLocal);
+    int FirstLocal,
+    MethodInstanceModel? TypeAssembly = null);

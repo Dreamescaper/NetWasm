@@ -12,11 +12,14 @@ namespace NetWasm.Compiler.Analysis.Attributes;
 // final program's report explains, so the two never disagree.
 internal sealed class RuntimeTypeAttributeQueryAcceptor(
     IRuntimeTypeAttributeQueryResolver resolver,
-    IRuntimeTypeAttributeCandidateSelector candidates) : IRuntimeTypeAttributeQueryAcceptor
+    IRuntimeTypeAttributeCandidateSelector candidates,
+    IRuntimeAssemblyAttributeCandidateSelector assemblyCandidates) : IRuntimeTypeAttributeQueryAcceptor
 {
     private readonly IRuntimeTypeAttributeQueryResolver _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
     private readonly IRuntimeTypeAttributeCandidateSelector _candidates = candidates ??
         throw new ArgumentNullException(nameof(candidates));
+    private readonly IRuntimeAssemblyAttributeCandidateSelector _assemblyCandidates = assemblyCandidates ??
+        throw new ArgumentNullException(nameof(assemblyCandidates));
 
     public RuntimeTypeAttributeQueryDecision Decide(AttributeQueryCall call, ImmutableArray<AttributeValueProof> stack,
         IEnumerable<CliTypeIdentity> runtimeTypes)
@@ -26,6 +29,13 @@ internal sealed class RuntimeTypeAttributeQueryAcceptor(
         if (stack.IsDefault || stack.Length < call.ArgumentCount)
         {
             throw new ArgumentException("Query arguments must have validated stack entries.", nameof(stack));
+        }
+        if (_resolver.ResolveRuntimeAssembly(call, stack) is { } assemblyQuery)
+        {
+            var assemblySelection = _assemblyCandidates.Select(assemblyQuery, runtimeTypes);
+            return assemblySelection.Failure is { } assemblyFailure
+                ? new RuntimeTypeAttributeQueryDecision.Unbuildable(assemblyFailure)
+                : new RuntimeTypeAttributeQueryDecision.AnsweredAssembly(assemblyQuery, assemblySelection.Cases);
         }
         if (stack[stack.Length - call.ArgumentCount].Kind != AttributeValueKind.RuntimeType)
         {

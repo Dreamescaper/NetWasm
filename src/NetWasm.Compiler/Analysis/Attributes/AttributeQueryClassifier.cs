@@ -67,6 +67,7 @@ internal sealed class AttributeQueryClassifier(
             hasInherit ? parameters.Length - (api == AttributeQueryApiKind.Instance ? 0 : 1) : null)
         {
             Api = api,
+            TargetType = api == AttributeQueryApiKind.Instance ? method.DeclaringType : parameters[0],
         };
     }
 
@@ -93,6 +94,7 @@ internal sealed class AttributeQueryClassifier(
         {
             Api = api,
             ImplicitFilter = api == AttributeQueryApiKind.Instance ? objectType : attributeType,
+            TargetType = api == AttributeQueryApiKind.Instance ? method.DeclaringType : parameters[0],
         };
     }
 }

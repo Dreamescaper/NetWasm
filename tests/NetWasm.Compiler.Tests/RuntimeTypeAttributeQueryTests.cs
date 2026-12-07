@@ -194,7 +194,7 @@ public sealed class RuntimeTypeAttributeQueryTests
     public void ADecisionWithoutTheQuerysStackEntriesIsRejected()
     {
         var fixture = new ReducerFixture();
-        var acceptor = new RuntimeTypeAttributeQueryAcceptor(fixture, fixture);
+        var acceptor = new RuntimeTypeAttributeQueryAcceptor(fixture, fixture, fixture);
         var call = new AttributeQueryCall(AttributeQueryOperation.GetMany, 2, 1, null, null);
 
         Assert.Equal("stack", Assert.Throws<ArgumentException>(() => acceptor.Decide(call, default, [])).ParamName);
@@ -422,8 +422,8 @@ public sealed class RuntimeTypeAttributeQueryTests
 
     private sealed class ReducerFixture : ICalledMethodResolver, IAttributeQueryClassifier, IControlFlowGraphBuilder,
         ITypedStackValidator, IAttributeProvenanceAnalyzer, IRuntimeTypeAttributeQueryResolver,
-        IRuntimeTypeAttributeCandidateSelector, IRuntimeTypeAttributeDispatchBuilder, IAttributeQueryBodyRewriter,
-        IAttributeQueryCompileTimeAnswerer
+        IRuntimeTypeAttributeCandidateSelector, IRuntimeAssemblyAttributeCandidateSelector,
+        IRuntimeTypeAttributeDispatchBuilder, IAttributeQueryBodyRewriter, IAttributeQueryCompileTimeAnswerer
     {
         private readonly MethodInstanceModel _caller = Method("Caller", 1, isStatic: true);
         private readonly MethodInstanceModel _staticQuery = Method("GetCustomAttributes", 2, isStatic: true, TypeType);
@@ -460,6 +460,7 @@ public sealed class RuntimeTypeAttributeQueryTests
         internal MethodInstanceModel Ambiguity { get; } = Method(".ctor", 20, isStatic: false);
         internal MethodInstanceModel NullReference { get; } = Method(".ctor", 21, isStatic: false);
         internal MethodInstanceModel ArgumentNull { get; } = Method(".ctor", 22, isStatic: false);
+        internal MethodInstanceModel AssemblyGetter { get; } = Method("get_Assembly", 23, isStatic: false);
         internal ImmutableArray<RuntimeTypeAttributeCase> Cases { get; set; } = [new(Holder, Found(AttributeQueryOperation.GetMany))];
         internal ImmutableHashSet<CliTypeIdentity>? RuntimeTypes { get; private set; }
         internal List<CilMethodBody> Lowered { get; } = [];
@@ -468,8 +469,8 @@ public sealed class RuntimeTypeAttributeQueryTests
         private RuntimeTypeAttributeQueryReducer? _reducer;
 
         internal RuntimeTypeAttributeQueryReducer Create() => _reducer ??= new(this, this, this, this, this,
-            new RuntimeTypeAttributeQueryAcceptor(this, this), this, this,
-            this, Ambiguity, NullReference, ArgumentNull, new PassThrough());
+            new RuntimeTypeAttributeQueryAcceptor(this, this, this), this, this,
+            this, Ambiguity, NullReference, ArgumentNull, new PassThrough(), AssemblyGetter);
 
         // These tests read the lowering itself; the folding after it is the specializer's own.
         private sealed class PassThrough : IMethodRewriteRule
@@ -531,6 +532,14 @@ public sealed class RuntimeTypeAttributeQueryTests
 
         public ResolvedAttributeQuery? ResolveRuntimeType(AttributeQueryCall call, ImmutableArray<AttributeValueProof> stack) =>
             Missing == "resolve" ? null : new(call, null, Marker, true);
+
+        // The fixture's targets are run-time Types, never assemblies.
+        public ResolvedAttributeQuery? ResolveRuntimeAssembly(AttributeQueryCall call,
+            ImmutableArray<AttributeValueProof> stack) => null;
+
+        RuntimeAssemblyAttributeSelection IRuntimeAssemblyAttributeCandidateSelector.Select(
+            ResolvedAttributeQuery query, IEnumerable<CliTypeIdentity> runtimeTypes) =>
+            Missing == "assemblies" ? RuntimeAssemblyAttributeSelection.Unplannable("unplannable") : new([], null);
 
         public RuntimeTypeAttributeSelection Select(ResolvedAttributeQuery query, IEnumerable<CliTypeIdentity> runtimeTypes)
         {

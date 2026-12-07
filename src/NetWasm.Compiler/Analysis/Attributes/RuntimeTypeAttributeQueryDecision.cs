@@ -20,6 +20,11 @@ internal abstract record RuntimeTypeAttributeQueryDecision
     internal sealed record Answered(ResolvedAttributeQuery Query, ImmutableArray<RuntimeTypeAttributeCase> Cases)
         : RuntimeTypeAttributeQueryDecision;
 
+    // The target is an Assembly known only at run time: each case is one of the program's assemblies carrying the
+    // filter attribute, compared by its Type object's Assembly, and Otherwise answers for every other assembly.
+    internal sealed record AnsweredAssembly(ResolvedAttributeQuery Query,
+        ImmutableArray<RuntimeAssemblyAttributeCase> Cases) : RuntimeTypeAttributeQueryDecision;
+
     // The filter is not known at compile time, or takes every attribute of every candidate type (object, Attribute, an
     // interface), whose construction the switch would root.
     internal sealed record Unresolved : RuntimeTypeAttributeQueryDecision;

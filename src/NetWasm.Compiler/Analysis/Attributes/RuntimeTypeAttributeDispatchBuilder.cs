@@ -52,6 +52,13 @@ internal sealed class RuntimeTypeAttributeDispatchBuilder(IAttributeQueryCilBuil
             Emit(CilOperation.LoadLocal, new CilOperand.Index(request.FirstLocal));
             Emit(CilOperation.LoadTypeToken, new CilOperand.TypeIdentity(dispatchCase.Type));
             Emit(CilOperation.MaterializeType, new CilOperand.TypeIdentity(dispatchCase.Type));
+            if (dispatchCase.IsAssembly)
+            {
+                // An assembly is answered by comparing it with the marker type's Assembly (one per assembly index).
+                Emit(CilOperation.Call, new CilOperand.MethodInstance(
+                    request.TypeAssembly ?? throw new InvalidOperationException(
+                        "An assembly case needs Type.get_Assembly.")));
+            }
             Emit(CilOperation.CompareEqual, new CilOperand.None());
             var toNext = Emit(CilOperation.BranchIfFalse, new CilOperand.BranchTarget(0));
             Answer(dispatchCase.Selection);

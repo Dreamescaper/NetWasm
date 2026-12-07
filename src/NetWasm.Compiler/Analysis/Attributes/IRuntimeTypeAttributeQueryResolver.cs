@@ -10,4 +10,8 @@ internal interface IRuntimeTypeAttributeQueryResolver
     // The query a call makes on a target proven only to be a Type (AttributeValueKind.RuntimeType), its Target unset; null
     // when the target is not such a Type or the filter is not one closed attribute type.
     ResolvedAttributeQuery? ResolveRuntimeType(AttributeQueryCall call, ImmutableArray<AttributeValueProof> stack);
+
+    // The query a call makes on an Assembly known only at run time (the target's static type is Assembly and its value
+    // is not one the compile names); null otherwise.
+    ResolvedAttributeQuery? ResolveRuntimeAssembly(AttributeQueryCall call, ImmutableArray<AttributeValueProof> stack);
 }

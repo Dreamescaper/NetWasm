@@ -26,4 +26,8 @@ internal sealed record AttributeQueryCall(
     // The filter of a query that names none: object for a target's own GetCustomAttributes(bool), Attribute for
     // Attribute's statics and the extensions.
     public CliTypeIdentity? ImplicitFilter { get; init; }
+
+    // The static type of the target argument (the receiver for an instance call): Assembly or Module name the
+    // families a run-time target can belong to, which the compile-time resolver cannot name.
+    public CliTypeIdentity? TargetType { get; init; }
 }

@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: LicenseRef-NetWasm-Community-1.0
 
 # Applies this repository's raw-import-composer change (a host without an interface binds its resource helpers) to the
-# 0.16.0 hosting bundle a publish wrote, until the deployment's hosting comes from this repository.
+# published runtime chunk. The chunk is still produced by the 0.16.0 SDK/runtime package's composer even when
+# NetWasmHostingJavaScriptRoot names this repository, which replaces only the hosting entry modules; remove this patch
+# when the fixture's SDK/runtime package is 0.16.1 or later.
 import re, sys
 from pathlib import Path
 browser = Path(sys.argv[1])

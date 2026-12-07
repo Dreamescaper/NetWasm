@@ -72,7 +72,8 @@ NWC
 chmod +x "$work/host/nwc"
 dotnet publish "$work/host/MudSample.NetWasm.csproj" -c Release -o "$work/host/publish" \
     "-p:MudSampleBin=$work/MudSample/bin/Release/net11.0" "-p:NetWasmRepository=$repo/" \
-    "-p:NetWasmCompilerPath=$work/host/nwc"
+    "-p:NetWasmCompilerPath=$work/host/nwc" \
+    "-p:NetWasmHostingJavaScriptRoot=$repo/src/NetWasm.Hosting/JavaScript"
 python3 "$fixture/patch-bundle.py" "$work/host/publish/browser"
 
 # 3. The site: the template's published wwwroot, the NetWasm deployment, and NetWasm's dotnet.js.

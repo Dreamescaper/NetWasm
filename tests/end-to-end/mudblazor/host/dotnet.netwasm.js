@@ -55,7 +55,6 @@ const runtime = {
       // Blazor logs only the message: report the managed exception's type and stack too.
       if (error?.managed) {
         console.error(`${error.managed.typeName}: ${error.managed.message}\n${error.managed.stackTrace ?? ""}`);
-        console.error(`NetWasm managed record: ${JSON.stringify(error.managed)}`);
       }
       throw error;
     }

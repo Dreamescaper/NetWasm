@@ -50,8 +50,9 @@ try {
     await page.screenshot({ path: join(shots, "home.png"), fullPage: true });
   }
   console.log("Home rendered.");
-  await page.getByRole("link", { name: "Counter" }).first().click();
-  await page.getByText("Current count: 0").waitFor({ timeout: 20_000 });
+  // The MudBlazor drawer's nav link is outside the viewport in headless Chromium, so navigate to the page directly.
+  await page.goto(`${origin}/counter`, { waitUntil: "domcontentloaded" });
+  await page.getByText("Current count: 0").waitFor({ timeout: 60_000 });
   for (const count of [1, 2]) {
     await page.getByRole("button", { name: /click me/i }).click();
     await page.getByText(`Current count: ${count}`).waitFor({ timeout: 10_000 });

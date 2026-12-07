@@ -34,17 +34,32 @@ import sys
 from pathlib import Path
 program = Path(sys.argv[1])
 text = program.read_text()
-if "NetWasmTypeRoots.ConfigureJson" not in text:
-    text = text.replace(
-        "await builder.Build().RunAsync();",
-        "var host = builder.Build();\n"
-        "NetWasm.Logging.NetWasmTypeRoots.ConfigureJson("
-        "host.Services.GetRequiredService<Microsoft.JSInterop.IJSRuntime>());\n"
-        "await host.RunAsync();")
-    if "using Microsoft.Extensions.DependencyInjection;" not in text:
-        text = "using Microsoft.Extensions.DependencyInjection;\n" + text
-    program.write_text(text)
-PY
+if "NetWasm startup exception:" not in text:
+    if "NetWasmTypeRoots.ConfigureJson" not in text:
+        text = text.replace(
+            "await builder.Build().RunAsync();",
+            "var host = builder.Build();\n"
+            "NetWasm.Logging.NetWasmTypeRoots.ConfigureJson("
+            "host.Services.GetRequiredService<Microsoft.JSInterop.IJSRuntime>());\n"
+            "await host.RunAsync();")
+        if "using Microsoft.Extensions.DependencyInjection;" not in text:
+            text = "using Microsoft.Extensions.DependencyInjection;\n" + text
+    # The host's startup runs inside a catch that reports the managed exception before it crosses the export
+    # boundary, where only its type id would remain.
+    marker = "var builder = WebAssemblyHostBuilder.CreateDefault(args);"
+    run = "await host.RunAsync();"
+    block_start = text.index(marker)
+    block_end = text.rindex(run) + len(run)
+    inner = "\n".join("    " + line if line.strip() else line
+                       for line in text[block_start:block_end].splitlines())
+    text = (text[:block_start]
+            + "try\n{\n" + inner
+            + "\n}\ncatch (Exception exception)\n{\n"
+            + "    Console.Error.WriteLine(\"NetWasm startup exception:\");\n"
+            + "    Console.Error.WriteLine(exception.ToString());\n"
+            + "    throw;\n}"
+            + text[block_end:])
+    program.write_text(text)PY
 dotnet publish "$work/MudSample/MudSample.csproj" -c Release -o "$work/MudSample/publish"
 
 # 2. The template's assemblies as a NetWasm JsModule, compiled by this repository's nwc.

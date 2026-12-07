@@ -82,12 +82,17 @@ the full closure's module is too large for an early optimizer pass to pay off.
 
 ## Known gaps
 
-- **`/weather`** — `HttpClientJsonExtensions.GetFromJsonAsync<WeatherForecast[]>` is a closed generic method the
-  closed-world compiler does not instance (warning NW1016); the Weather page fails with a managed
-  `MissingMethodException`. Routing and rendering of the page are otherwise fine.
+- **`/weather`** — out of the Home/Counter acceptance, by parity rather than as a NetWasm gap.
+  `GetFromJsonAsync<T>` without a source-generated `JsonSerializerContext`/`JsonTypeInfo<T>` is reflection-based
+  System.Text.Json, which a fully trimmed/NativeAOT application does not support either; the app-side route is a
+  source-generated context, not a compiler feature. NetWasm intentionally keeps that boundary. Separately, runtime
+  generic instantiation for reference-type arguments is a known NetWasm gap: NativeAOT shares canonical generic code
+  and can create exact reference-type instantiations at run time, while NetWasm specializes every closed instantiation
+  and has no canonical sharing yet; canonical generic sharing is deferred beyond this experiment.
 - **WIT / `wasm-tools`** — component-model tests that select a WIT world still require the external `wasm-tools`
   binary; the fixture does not.
 - **`JsonInteropMetadataCompilationTests`** — used to reach component-model imports through exception-message
   formatting; fixed by (1) guarding the timezone preflight on the component event loop, (2) seeding System.Text.Json's
-  shared Marvin copy from the runtime's `random_seed`, and (3) selecting `WasiPlatform` only for a component or a
-  JavaScript host, so a raw core module imports no component-model interfaces.
+  shared Marvin copy from the runtime's `random_seed`, and (3) using the component-model wall clock only where the
+  Component Model's event loop or the JavaScript host binds it, so a raw core module imports no component-model
+  interfaces.

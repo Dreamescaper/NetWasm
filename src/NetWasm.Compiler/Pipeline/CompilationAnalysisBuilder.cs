@@ -49,7 +49,8 @@ internal sealed class CompilationAnalysisBuilder(
     IFieldAttributeDescriptorReaderFactory fieldAttributes,
     IControlFlowGraphBuilderFactory graphBuilders,
     ITypedStackValidatorFactory stackValidators,
-    ITypeGetTypeNameReporter typeGetTypeReporter) : ICompilationAnalysisBuilder
+    ITypeGetTypeNameReporter typeGetTypeReporter,
+    Splitting.IStubbingMethodBodyReaderFactory stubbingBodies) : ICompilationAnalysisBuilder
 {
     private readonly ICompilerReceiverFlowReportWriter _receiverFlowReports =
         receiverFlowReports ?? throw new ArgumentNullException(nameof(receiverFlowReports));
@@ -109,10 +110,13 @@ internal sealed class CompilationAnalysisBuilder(
         throw new ArgumentNullException(nameof(genericRecursion));
     private readonly IMissingMemberBodyReaderFactory _missingMemberBodies = missingMemberBodies ??
         throw new ArgumentNullException(nameof(missingMemberBodies));
+    private readonly Splitting.IStubbingMethodBodyReaderFactory _stubbingBodies = stubbingBodies ??
+        throw new ArgumentNullException(nameof(stubbingBodies));
 
     public CompilationAnalysis Analyze(
         MetadataCompilationSnapshot metadata,
-        CompilationPreparation preparation)
+        CompilationPreparation preparation,
+        Splitting.CodeSplittingStubs? stubs = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(preparation);
@@ -129,6 +133,9 @@ internal sealed class CompilationAnalysisBuilder(
         var bodies = _missingMemberBodies.Create(_bodies.Create(metadata,
             preparation.OptimizationSettings.RuntimeAsyncSuspension == RuntimeAsyncSuspensionPolicy.WholeProgram),
             preparation.MissingApiAsError);
+        // Code splitting's partition analyses: the program as it runs before a piece loads, with the bodies that only
+        // the piece runs replaced by a throw (CodeSplittingPartitioner).
+        bodies = _stubbingBodies.Create(bodies, stubs);
         var methodInstances = _methodInstances.Create(metadata);
         var methodImplementations = _methodImplementations.Create(metadata);
         var symbols = _symbols.Create(metadata);
@@ -173,6 +180,9 @@ internal sealed class CompilationAnalysisBuilder(
         // This is after the closure, so rewriting the call does not make another closure round lose the roots.
         program = RewriteTypeGetTypeCalls(program, metadata, types, fields, methods, typeFinder, typeDefinitions,
             identities, methodInstances, symbols, graphBuilders, stackValidators, typeGetTypeReporter);
+        // A partition analysis only says what is reached; the compile's own analysis reports and validates the program.
+        if (stubs is not null)
+            return new CompilationAnalysis(program);
         // Written before the program is validated, so a compile that fails validation (NW1009 for an import the
         // world lacks) still leaves the report that shows how its calls were bound.
         if (preparation.Options is { } options)

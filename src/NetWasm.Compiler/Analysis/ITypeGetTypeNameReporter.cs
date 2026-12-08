@@ -30,7 +30,7 @@ internal sealed class TypeGetTypeNameReporter(ILogger<TypeGetTypeNameReporter> l
     private static readonly System.Action<ILogger, string, string, System.Exception?> LogUnresolved =
         LoggerMessage.Define<string, string>(
             LogLevel.Warning,
-            new EventId((int)DiagnosticCode.UnresolvedTypeName, "NW1020"),
+            new EventId((int)DiagnosticCode.UnresolvedTypeName, "NW1023"),
             "{Method} calls Type.GetType with \"{Name}\", which the compiler could not resolve; the call keeps its " +
             "run-time lookup and returns null or throws TypeLoadException. Name the type in code or pass an " +
             "assembly-qualified, resolvable name.");

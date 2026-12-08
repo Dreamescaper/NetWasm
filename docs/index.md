@@ -31,13 +31,15 @@ repository.
 - [How NetWasm works](how-it-works.md): from C# to a `.wasm` file.
 - [Configuration reference](configuration.md): every MSBuild property and item,
   with its default.
+- [Code splitting](code-splitting.md): pieces of a program a page fetches the
+  first time their code runs.
 - [Optimization reference](optimization.md): the optimization levels and every
   individual optimization each one turns on.
 - [Troubleshooting](troubleshooting.md): common build and run-time problems and
   their fixes.
 - [Changelog](changelog.md): every release, newest first, with its release notes.
 - [Size measurements and methodology](size-and-methodology.md): reproduce the
-  26,444-byte C# component and read the Rust, Kotlin, TinyGo, Blazor and JSON
+  25,691-byte C# component and read the Rust, Kotlin, TinyGo, Blazor and JSON
   comparison boundaries.
 - [Performance compared with Mono AOT and desktop .NET](performance.md):
   speed, size and memory on allocation and garbage-collection workloads, with

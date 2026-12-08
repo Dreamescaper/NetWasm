@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "target": "wasm32",
+  "applicationStaticDataEnd": 428020,
+  "managedExecutableEntryPoint": null,
+  "runtimeFeatures": [
+    "array-set-value",
+    "ephemeron-handles",
+    "finalization",
+    "local-time",
+    "object-clone",
+    "random-seed",
+    "shared-arrays",
+    "uninitialized-arrays",
+    "weak-handles"
+  ],
+  "nativeImports": [],
+  "importModules": [
+    "blazor-internal"
+  ]
+}

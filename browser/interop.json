@@ -1,0 +1,718 @@
+{
+  "version": 2,
+  "target": "wasm32",
+  "statusAbi": {
+    "successStatus": 0,
+    "hostFailureStatus": 1,
+    "scalarResultOffset": 0
+  },
+  "targetLayout": {
+    "managedReferenceSize": 4,
+    "stringLengthOffset": 4,
+    "stringDataOffset": 8,
+    "arrayLengthOffset": 4,
+    "arrayDataPointerOffset": 8,
+    "spanReferenceOffset": 0,
+    "spanLengthOffset": 4
+  },
+  "imports": [
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.attachRootComponentToElement",
+      "parameters": [
+        "string",
+        "i32",
+        "i32"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.dotNetCriticalError",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.endInvokeDotNetFromJS",
+      "parameters": [
+        "string",
+        "bool",
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.JSInterop.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.endUpdateRootComponents",
+      "parameters": [
+        "i52"
+      ],
+      "result": "void",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.getApplicationCulture",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.getApplicationEnvironment",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.getInitialComponentsUpdate",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": "task",
+      "resolveExport": "netwasm.async.import.resolve.Microsoft.AspNetCore.Components.WebAssembly.06000124",
+      "rejectExport": "netwasm.async.import.reject.Microsoft.AspNetCore.Components.WebAssembly.06000124",
+      "cancelExport": "netwasm.async.import.cancel.Microsoft.AspNetCore.Components.WebAssembly.06000124",
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.getPersistedState",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.invokeJSJson",
+      "parameters": [
+        "string",
+        "i52",
+        "i32",
+        "string",
+        "i52",
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.JSInterop.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.navigationManager.enableNavigationInterception",
+      "parameters": [
+        "i32"
+      ],
+      "result": "void",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.navigationManager.getBaseURI",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.navigationManager.getLocationHref",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.navigationManager.scrollToElement",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.receiveByteArray",
+      "parameters": [
+        "i32",
+        "bytes"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.JSInterop.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.registeredComponents.getAssembly",
+      "parameters": [
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.registeredComponents.getParameterDefinitions",
+      "parameters": [
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.registeredComponents.getParameterValues",
+      "parameters": [
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.registeredComponents.getRegisteredComponentsCount",
+      "parameters": [],
+      "result": "i32",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.registeredComponents.getTypeName",
+      "parameters": [
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.renderBatch",
+      "parameters": [
+        "i32",
+        "u32"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "blazor-internal",
+      "name": "Blazor._internal.renderBatchOutOfProcess",
+      "parameters": [
+        "i32",
+        "bytes"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_offer_export",
+      "parameters": [
+        "i32"
+      ],
+      "result": "void",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_pending_managed",
+      "parameters": [],
+      "result": "i64",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_pending_message",
+      "parameters": [],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_same",
+      "parameters": [
+        "i32",
+        "i32"
+      ],
+      "result": "bool",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_stack",
+      "parameters": [
+        "i32"
+      ],
+      "result": "string",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "error_take",
+      "parameters": [],
+      "result": "i32",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "globalThis.DotNet.disposeJSObjectReferenceById",
+      "parameters": [
+        "i52"
+      ],
+      "result": "void",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.JSInterop"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "globalThis.console.debug",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "globalThis.console.error",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "globalThis.console.info",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "globalThis.console.warn",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "call": "status",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "Microsoft.AspNetCore.Components.WebAssembly"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "value_copy",
+      "parameters": [
+        "i32"
+      ],
+      "result": "i32",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    },
+    {
+      "module": "netwasm.host.v1",
+      "name": "value_release",
+      "parameters": [
+        "i32"
+      ],
+      "result": "void",
+      "call": "direct",
+      "asyncReturn": null,
+      "resolveExport": null,
+      "rejectExport": null,
+      "cancelExport": null,
+      "declaringAssembly": "NetWasm.CoreLib"
+    }
+  ],
+  "exports": [
+    {
+      "name": "BeginInvokeDotNet",
+      "parameters": [
+        "string",
+        "string",
+        "string",
+        "string"
+      ],
+      "result": "void",
+      "parameterNames": [
+        "callId",
+        "assemblyNameOrDotNetObjectId",
+        "methodIdentifier",
+        "argsJson"
+      ],
+      "nonNullableParameters": [
+        false,
+        true,
+        true,
+        true
+      ],
+      "nonNullableResult": true,
+      "asyncReturn": null,
+      "statusExport": null,
+      "resultExport": null,
+      "completeExport": null,
+      "completionResult": null
+    },
+    {
+      "name": "EndInvokeJS",
+      "parameters": [
+        "string"
+      ],
+      "result": "void",
+      "parameterNames": [
+        "argsJson"
+      ],
+      "nonNullableParameters": [
+        true
+      ],
+      "nonNullableResult": true,
+      "asyncReturn": null,
+      "statusExport": null,
+      "resultExport": null,
+      "completeExport": null,
+      "completionResult": null
+    },
+    {
+      "name": "InvokeDotNet",
+      "parameters": [
+        "string",
+        "string",
+        "i52",
+        "string"
+      ],
+      "result": "string",
+      "parameterNames": [
+        "assemblyName",
+        "methodIdentifier",
+        "dotNetObjectId",
+        "argsJson"
+      ],
+      "nonNullableParameters": [
+        false,
+        true,
+        true,
+        true
+      ],
+      "nonNullableResult": false,
+      "asyncReturn": null,
+      "statusExport": null,
+      "resultExport": null,
+      "completeExport": null,
+      "completionResult": null
+    },
+    {
+      "name": "ReceiveByteArrayFromJS",
+      "parameters": [
+        "i32",
+        "bytes"
+      ],
+      "result": "void",
+      "parameterNames": [
+        "id",
+        "data"
+      ],
+      "nonNullableParameters": [
+        true,
+        true
+      ],
+      "nonNullableResult": true,
+      "asyncReturn": null,
+      "statusExport": null,
+      "resultExport": null,
+      "completeExport": null,
+      "completionResult": null
+    },
+    {
+      "name": "RunMain",
+      "parameters": [],
+      "result": "void",
+      "parameterNames": [],
+      "nonNullableParameters": [],
+      "nonNullableResult": true,
+      "asyncReturn": "task",
+      "statusExport": "netwasm.async.export.status.BlazorSample.NetWasm.06000001",
+      "resultExport": null,
+      "completeExport": "netwasm.async.export.complete.BlazorSample.NetWasm.06000001",
+      "completionResult": "exception-handle-v1"
+    },
+    {
+      "name": "UpdateRootComponentsCore",
+      "parameters": [
+        "string",
+        "string"
+      ],
+      "result": "void",
+      "parameterNames": [
+        "operationsJson",
+        "appState"
+      ],
+      "nonNullableParameters": [
+        true,
+        true
+      ],
+      "nonNullableResult": true,
+      "asyncReturn": null,
+      "statusExport": null,
+      "resultExport": null,
+      "completeExport": null,
+      "completionResult": null
+    }
+  ],
+  "callbacks": [],
+  "witImports": [
+    {
+      "interface": "wasi:cli/environment@0.3.2",
+      "function": "get-environment"
+    },
+    {
+      "interface": "wasi:cli/environment@0.3.2",
+      "function": "get-initial-cwd"
+    },
+    {
+      "interface": "wasi:cli/stderr@0.3.2",
+      "function": "write-via-stream"
+    },
+    {
+      "interface": "wasi:clocks/monotonic-clock@0.3.2",
+      "function": "now"
+    },
+    {
+      "interface": "wasi:clocks/system-clock@0.3.2",
+      "function": "now"
+    },
+    {
+      "interface": "wasi:filesystem/preopens@0.3.2",
+      "function": "get-directories"
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "function": "[method]descriptor.read-via-stream"
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "function": "[resource-drop]descriptor"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]fields.copy-all"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]request.set-authority"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]request.set-method"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]request.set-path-with-query"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]request.set-scheme"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]response.get-headers"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[method]response.get-status-code"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[resource-drop]fields"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[resource-drop]request"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[resource-drop]response"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[static]fields.from-list"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[static]request.new"
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "function": "[static]response.consume-body"
+    },
+    {
+      "interface": "wasi:random/random@0.3.2",
+      "function": "get-random-bytes"
+    }
+  ],
+  "importModules": [
+    "blazor-internal"
+  ],
+  "moduleImports": []
+}

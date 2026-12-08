@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "semanticBuildId": "726758d76e23d521afd7e4527002f9d0db8957cfc3f7bccc1adcd126454b97bd",
+  "deploymentKind": "raw",
+  "profile": "netwasm0.1",
+  "target": "wasm32",
+  "featureSet": "none",
+  "executionContract": "netwasm:browser/jsexport@1.0.0",
+  "versions": {
+    "sdk": "0.16.0",
+    "compiler": "0.16.0",
+    "runtime": "0.16.0",
+    "runtimeAbi": "netwasm.runtime.v1",
+    "hosting": "0.16.0",
+    "toolchain": "0.16.0"
+  },
+  "buildFingerprint": "64cfe2effb999b0a8a96ae7bc70eae9f3e520a0995cb5fee35ac9f2f65ba027c",
+  "runtimeFeatures": [
+    "local-time"
+  ],
+  "artifacts": [
+    {
+      "relativePath": "BlazorSample.NetWasm.raw-adapter.mjs",
+      "role": "raw-adapter",
+      "mediaType": "text/javascript",
+      "sha256": "1e324dbec1114ddba42e49e85eeb86845a9a1cf323c778d94660394f1ac405c9",
+      "schemaVersion": null
+    },
+    {
+      "relativePath": "BlazorSample.NetWasm.wasm",
+      "role": "application",
+      "mediaType": "application/wasm",
+      "sha256": "3573297728c2b70f37f3e62c42871c3ee19711bd7818073c34b762473ca4f42a",
+      "schemaVersion": null
+    },
+    {
+      "relativePath": "BlazorSample.NetWasm.wasm.type-symbols",
+      "role": "type-symbols",
+      "mediaType": "application/vnd.netwasm.type-symbols;version=1",
+      "sha256": "94bf542f7be8bda5fece914dc8cd3b58852ad94ea10e2c33f851d7bfd5dc9518",
+      "schemaVersion": 1
+    },
+    {
+      "relativePath": "interop.json",
+      "role": "interop-manifest",
+      "mediaType": "application/json",
+      "sha256": "2821e4ec994f9a3c76adb0ecd346bc6e3234a855bfc2cd289495ec8cd957a2a8",
+      "schemaVersion": 1
+    },
+    {
+      "relativePath": "netwasm.page.mjs",
+      "role": "hosting-javascript",
+      "mediaType": "text/javascript",
+      "sha256": "125050ef334e98276a523f9973eb3e9ba5e4c4123cf6e8efa005b1a26554611a",
+      "schemaVersion": null
+    },
+    {
+      "relativePath": "runtime-layout.json",
+      "role": "runtime-layout",
+      "mediaType": "application/json",
+      "sha256": "9c3b6d7d7283a58bc5afbe5dbf2586e1d214c5b88bf001e6b60fc8509cabaebf",
+      "schemaVersion": 1
+    }
+  ],
+  "requiredImportModules": [
+    "wasi:cli/environment@0.3.2",
+    "wasi:cli/stderr@0.3.2",
+    "wasi:clocks/monotonic-clock@0.3.2",
+    "wasi:clocks/system-clock@0.3.2",
+    "wasi:filesystem/preopens@0.3.2",
+    "wasi:filesystem/types@0.3.2",
+    "wasi:http/client@0.3.2",
+    "wasi:http/types@0.3.2",
+    "wasi:random/random@0.3.2"
+  ],
+  "requiredImports": [
+    {
+      "interface": "wasi:cli/environment@0.3.2",
+      "name": "get-environment",
+      "parameters": [],
+      "results": [
+        "list\u003Ctuple\u003Cstring,string\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:cli/environment@0.3.2",
+      "name": "get-initial-cwd",
+      "parameters": [],
+      "results": [
+        "option\u003Cstring\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:cli/stderr@0.3.2",
+      "name": "write-via-stream",
+      "parameters": [
+        "stream\u003Cu8\u003E"
+      ],
+      "results": [
+        "future\u003Cresult\u003Cunit,wasi:cli/stderr@0.3.2#error-code\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:clocks/monotonic-clock@0.3.2",
+      "name": "now",
+      "parameters": [],
+      "results": [
+        "wasi:clocks/monotonic-clock@0.3.2#mark"
+      ]
+    },
+    {
+      "interface": "wasi:clocks/monotonic-clock@0.3.2",
+      "name": "wait-for",
+      "parameters": [
+        "wasi:clocks/monotonic-clock@0.3.2#duration"
+      ],
+      "results": []
+    },
+    {
+      "interface": "wasi:clocks/system-clock@0.3.2",
+      "name": "now",
+      "parameters": [],
+      "results": [
+        "wasi:clocks/system-clock@0.3.2#instant"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/preopens@0.3.2",
+      "name": "get-directories",
+      "parameters": [],
+      "results": [
+        "list\u003Ctuple\u003Cown\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E,string\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "name": "[method]descriptor.open-at",
+      "parameters": [
+        "borrow\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E",
+        "wasi:filesystem/types@0.3.2#path-flags",
+        "string",
+        "wasi:filesystem/types@0.3.2#open-flags",
+        "wasi:filesystem/types@0.3.2#descriptor-flags"
+      ],
+      "results": [
+        "result\u003Cown\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E,wasi:filesystem/types@0.3.2#error-code\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "name": "[method]descriptor.read-via-stream",
+      "parameters": [
+        "borrow\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E",
+        "wasi:filesystem/types@0.3.2#filesize"
+      ],
+      "results": [
+        "tuple\u003Cstream\u003Cu8\u003E,future\u003Cresult\u003Cunit,wasi:filesystem/types@0.3.2#error-code\u003E\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "name": "[method]descriptor.stat",
+      "parameters": [
+        "borrow\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E"
+      ],
+      "results": [
+        "result\u003Cwasi:filesystem/types@0.3.2#descriptor-stat,wasi:filesystem/types@0.3.2#error-code\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "name": "[method]descriptor.stat-at",
+      "parameters": [
+        "borrow\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E",
+        "wasi:filesystem/types@0.3.2#path-flags",
+        "string"
+      ],
+      "results": [
+        "result\u003Cwasi:filesystem/types@0.3.2#descriptor-stat,wasi:filesystem/types@0.3.2#error-code\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:filesystem/types@0.3.2",
+      "name": "[method]descriptor.unlink-file-at",
+      "parameters": [
+        "borrow\u003Cwasi:filesystem/types@0.3.2#descriptor\u003E",
+        "string"
+      ],
+      "results": [
+        "result\u003Cunit,wasi:filesystem/types@0.3.2#error-code\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/client@0.3.2",
+      "name": "send",
+      "parameters": [
+        "own\u003Cwasi:http/types@0.3.2#request\u003E"
+      ],
+      "results": [
+        "result\u003Cown\u003Cwasi:http/types@0.3.2#response\u003E,wasi:http/client@0.3.2#error-code\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]fields.copy-all",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#fields\u003E"
+      ],
+      "results": [
+        "list\u003Ctuple\u003Cwasi:http/types@0.3.2#field-name,wasi:http/types@0.3.2#field-value\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]request.set-authority",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#request\u003E",
+        "option\u003Cstring\u003E"
+      ],
+      "results": [
+        "result\u003Cunit,unit\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]request.set-method",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#request\u003E",
+        "wasi:http/types@0.3.2#method"
+      ],
+      "results": [
+        "result\u003Cunit,unit\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]request.set-path-with-query",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#request\u003E",
+        "option\u003Cstring\u003E"
+      ],
+      "results": [
+        "result\u003Cunit,unit\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]request.set-scheme",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#request\u003E",
+        "option\u003Cwasi:http/types@0.3.2#scheme\u003E"
+      ],
+      "results": [
+        "result\u003Cunit,unit\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]response.get-headers",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#response\u003E"
+      ],
+      "results": [
+        "own\u003Cwasi:http/types@0.3.2#fields\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[method]response.get-status-code",
+      "parameters": [
+        "borrow\u003Cwasi:http/types@0.3.2#response\u003E"
+      ],
+      "results": [
+        "wasi:http/types@0.3.2#status-code"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[static]fields.from-list",
+      "parameters": [
+        "list\u003Ctuple\u003Cwasi:http/types@0.3.2#field-name,wasi:http/types@0.3.2#field-value\u003E\u003E"
+      ],
+      "results": [
+        "result\u003Cown\u003Cwasi:http/types@0.3.2#fields\u003E,wasi:http/types@0.3.2#header-error\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[static]request.new",
+      "parameters": [
+        "own\u003Cwasi:http/types@0.3.2#fields\u003E",
+        "option\u003Cstream\u003Cu8\u003E\u003E",
+        "future\u003Cresult\u003Coption\u003Cown\u003Cwasi:http/types@0.3.2#fields\u003E\u003E,wasi:http/types@0.3.2#error-code\u003E\u003E",
+        "option\u003Cown\u003Cwasi:http/types@0.3.2#request-options\u003E\u003E"
+      ],
+      "results": [
+        "tuple\u003Cown\u003Cwasi:http/types@0.3.2#request\u003E,future\u003Cresult\u003Cunit,wasi:http/types@0.3.2#error-code\u003E\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:http/types@0.3.2",
+      "name": "[static]response.consume-body",
+      "parameters": [
+        "own\u003Cwasi:http/types@0.3.2#response\u003E",
+        "future\u003Cresult\u003Cunit,wasi:http/types@0.3.2#error-code\u003E\u003E"
+      ],
+      "results": [
+        "tuple\u003Cstream\u003Cu8\u003E,future\u003Cresult\u003Coption\u003Cown\u003Cwasi:http/types@0.3.2#fields\u003E\u003E,wasi:http/types@0.3.2#error-code\u003E\u003E\u003E"
+      ]
+    },
+    {
+      "interface": "wasi:random/random@0.3.2",
+      "name": "get-random-u64",
+      "parameters": [],
+      "results": [
+        "u64"
+      ]
+    }
+  ],
+  "exports": []
+}

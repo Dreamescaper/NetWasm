@@ -1,5 +1,7 @@
 # Stock Blazor WebAssembly template on NetWasm
 
+Live demo: <https://dreamescaper.github.io/NetWasm/>
+
 Runs the stock `dotnet new blazorwasm` template as a NetWasm **JsModule** inside a browser, hosted by Blazor's own
 `blazor.webassembly.js` through NetWasm's `_framework/dotnet.js`. The sample is built by the .NET SDK; its assemblies
 are compiled by this repository's NetWasm compiler, and the fixture serves the published `wwwroot` beside the NetWasm

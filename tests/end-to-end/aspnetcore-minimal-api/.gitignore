@@ -1,0 +1,7 @@
+app/bin/
+app/obj/
+app/publish/
+host/bin/
+host/obj/
+host/publish/
+host/nwc

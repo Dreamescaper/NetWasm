@@ -1,0 +1,62 @@
+<Project Sdk="NetWasm.Sdk/0.16.0">
+  <!-- Runs an ASP.NET Core Minimal API app as a wasi:http service component. The app is built by the
+       .NET SDK; its assemblies and the ASP.NET Core shared framework join the NetWasm compile. The host
+       itself implements only ServiceExports.Handle and forwards it to the app's WasmHosting.Handle. -->
+  <PropertyGroup>
+    <OutputType>Component</OutputType>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <NetWasmWorld>service</NetWasmWorld>
+    <RootNamespace>MinimalApiHost</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <NetWasmOptimization Condition="'$(NetWasmOptimization)' == ''">None</NetWasmOptimization>
+    <MinimalApiAppBin Condition="'$(MinimalApiAppBin)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'app', 'publish'))</MinimalApiAppBin>
+    <AspNetCoreSharedFramework Condition="'$(AspNetCoreSharedFramework)' == ''">$(NetWasmAspNetCoreSharedFramework)</AspNetCoreSharedFramework>
+    <DotNetCoreSharedFramework Condition="'$(DotNetCoreSharedFramework)' == ''">$(NetWasmDotNetCoreSharedFramework)</DotNetCoreSharedFramework>
+    <NetWasmRepository Condition="'$(NetWasmRepository)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..'))</NetWasmRepository>
+  </PropertyGroup>
+
+  <Target Name="AddMinimalApiAssemblies" BeforeTargets="NetWasmSelectFrameworkAssemblies">
+    <Error Code="NWASP001"
+           Condition="'$(MinimalApiAppBin)' == '' OR !Exists('$(MinimalApiAppBin)/MinimalApiApp.dll')"
+           Text="Build the app first: dotnet publish app/MinimalApiApp.csproj -c Release -o app/publish." />
+    <Error Code="NWASP002"
+           Condition="'$(AspNetCoreSharedFramework)' == '' OR !Exists('$(AspNetCoreSharedFramework)/Microsoft.AspNetCore.dll')"
+           Text="Name the ASP.NET Core shared framework directory in AspNetCoreSharedFramework." />
+    <Error Code="NWASP003"
+           Condition="'$(DotNetCoreSharedFramework)' == '' OR !Exists('$(DotNetCoreSharedFramework)/Microsoft.Extensions.DependencyInjection.Abstractions.dll')"
+           Text="Name the .NET runtime shared framework directory in DotNetCoreSharedFramework." />
+    <ItemGroup>
+      <_MinimalApiAppAssembly Include="$(MinimalApiAppBin)/*.dll"
+                              Exclude="$(MinimalApiAppBin)/System.*.dll;$(MinimalApiAppBin)/mscorlib.dll;$(MinimalApiAppBin)/netstandard.dll;$(MinimalApiAppBin)/WindowsBase.dll;$(MinimalApiAppBin)/Microsoft.VisualBasic*.dll;$(MinimalApiAppBin)/Microsoft.Win32.*.dll" />
+      <ReferenceCopyLocalPaths Include="@(_MinimalApiAppAssembly)" />
+
+      <_AspNetCoreAssembly Include="$(AspNetCoreSharedFramework)/*.dll"
+                           Exclude="$(AspNetCoreSharedFramework)/System.*.dll;$(AspNetCoreSharedFramework)/mscorlib.dll;$(AspNetCoreSharedFramework)/netstandard.dll;$(AspNetCoreSharedFramework)/WindowsBase.dll;$(AspNetCoreSharedFramework)/Microsoft.VisualBasic*.dll;$(AspNetCoreSharedFramework)/Microsoft.Win32.*.dll" />
+      <ReferenceCopyLocalPaths Include="@(_AspNetCoreAssembly)" />
+
+      <!-- Microsoft.Extensions.DependencyInjection.Abstractions, Hosting.Abstractions, Options and
+           Primitives live in the .NET runtime's shared framework, not ASP.NET Core's. -->
+      <_DotNetCoreAssembly Include="$(DotNetCoreSharedFramework)/Microsoft.Extensions.*.dll" />
+      <ReferenceCopyLocalPaths Include="@(_DotNetCoreAssembly)" />
+
+      <!-- This repository's System.Text.Encodings.Web and System.Text.Json carry the closed-world
+           UrlEncoder and the primitive/object[] metadata Blazor's interop needs; the same versions serve
+           ASP.NET Core's JSON and OpenAPI paths. -->
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'System.Text.Json'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'System.Text.Encodings.Web'" />
+      <NetWasmFrameworkAssembly Remove="@(NetWasmFrameworkAssembly)" Condition="'%(Filename)' == 'System.Text.Json'" />
+      <NetWasmFrameworkAssembly Remove="@(NetWasmFrameworkAssembly)" Condition="'%(Filename)' == 'System.Text.Encodings.Web'" />
+      <NetWasmFrameworkAssembly Include="$(NetWasmRepository)src/NetWasm.App.Runtime/bin/Release/net10.0/framework/System.Text.Json.dll" />
+      <NetWasmFrameworkAssembly Include="$(NetWasmRepository)src/libraries/System.Text.Encodings.Web/bin/Release/net10.0/System.Text.Encodings.Web.dll" />
+
+      <_NetWasmMetadataFacadeReference Remove="@(_NetWasmMetadataFacadeReference)" />
+      <_NetWasmMetadataFacadeReference Include="$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/framework-facades/*.dll;$(NetWasmRepository)src/NetWasm.App.Ref/obj/Release/net10.0/standard-facade/*.dll" />
+    </ItemGroup>
+    <PropertyGroup>
+      <NetWasmRuntimeCoreLibPath>$(NetWasmRepository)src/NetWasm.CoreLib/bin/Release/net10.0/NetWasm.CoreLib.dll</NetWasmRuntimeCoreLibPath>
+    </PropertyGroup>
+  </Target>
+</Project>

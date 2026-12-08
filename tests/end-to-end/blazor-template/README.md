@@ -53,13 +53,17 @@ repository's Playwright package.
 
 | Build | Time | Module |
 |---|---|---|
-| Development: managed compile + emit (`None`, Firefox) | 433 s | 18.9 MB core, 14.24 MB final (no `wasm-opt`) |
-| Acceptance: managed compile + emit (`Oz`) | 601 s | 15.1 MB before `wasm-opt` |
-| Acceptance: `wasm-opt -Oz` | 1503 s | — |
-| Acceptance: final module (Chromium) | — | 7.66 MB |
+| Development: managed compile + emit (`None`, Firefox) | 458 s | 18.90 MB core, 14.30 MB final (no `wasm-opt`) |
+| Acceptance: managed compile + emit (`Oz`) | 627 s | 15.0 MB before `wasm-opt` |
+| Acceptance: `wasm-opt -Oz` | 159 s | — |
+| Acceptance: final module (Chromium) | — | 7.33 MB |
 
 Both profiles pass Home, Counter and Weather. The Weather page renders from the source-generated context with no
 console errors on the stock template.
+
+The shared runtime delegate invoker is included. Against the specialization-only baseline it trades +26 s of managed
+compile for a 0.33 MB smaller final module (7.66 -> 7.33 MB) and a much shorter `wasm-opt` run (1503 -> 159 s); the
+total acceptance cycle drops from ~2105 s to ~786 s.
 
 ## Fixture patches
 

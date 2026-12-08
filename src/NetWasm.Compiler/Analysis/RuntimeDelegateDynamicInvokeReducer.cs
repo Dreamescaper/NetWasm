@@ -42,7 +42,10 @@ internal sealed class RuntimeDelegateDynamicInvokeReducer(
     private readonly IAttributeQueryBodyRewriter _bodies = bodies ?? throw new ArgumentNullException(nameof(bodies));
     private MethodInstanceModel? _objectGetType;
     private MethodInstanceModel? _dynamicInvokeAny;
+    private MethodInstanceModel? _dynamicInvokeDynamic;
     private MethodInstanceModel? _unsupported;
+    private MethodInstanceModel? _unsupportedType;
+    private string? _helperKey;
 
     // What each round lowered, by method, for the next round. An entry holds only while the program carries its
     // rewrite: a later closure build starts from the bodies as read.
@@ -77,7 +80,95 @@ internal sealed class RuntimeDelegateDynamicInvokeReducer(
             _lowered[name] = next;
             result.Add(name, next.Body);
         }
+        WriteHelper(program, delegateTypes, result);
         return result.ToImmutable();
+    }
+
+    // The shared dispatcher: one non-generic body for every DynamicInvoke call site. It compares the delegate's
+    // runtime type with each supported delegate type and calls DynamicInvokeAny with that type's Invoke.
+    private void WriteHelper(ReachableProgram program,
+        ImmutableArray<(CliTypeIdentity Type, MethodInstanceModel Invoke)> delegateTypes,
+        ImmutableDictionary<string, CilMethodBody>.Builder result)
+    {
+        if (delegateTypes.IsEmpty)
+        {
+            return;
+        }
+        var helper = program.Methods.Values.FirstOrDefault(body =>
+            body.Method.DeclaringType.FullName == "System.Runtime.CompilerServices.DelegateMetadata" &&
+            body.Method.Definition.Name == "DynamicInvokeDynamic" &&
+            body.Method.Signature.ParameterSignatureTypes.Length == 2);
+        if (helper is null)
+        {
+            return;
+        }
+        var key = string.Join(";", delegateTypes.Select(type => type.Type.CanonicalName));
+        if (_helperKey == key)
+        {
+            return;
+        }
+        _helperKey = key;
+        result[helper.Method.CanonicalName] = HelperBody(helper.Body, delegateTypes);
+    }
+
+    private CilMethodBody HelperBody(CilMethodBody original,
+        ImmutableArray<(CliTypeIdentity Type, MethodInstanceModel Invoke)> delegateTypes)
+    {
+        var instructions = ImmutableArray.CreateBuilder<CilInstruction>();
+        var ends = ImmutableArray.CreateBuilder<int>();
+        foreach (var (type, invoke) in delegateTypes)
+        {
+            Emit(CilOperation.LoadArgument, new CilOperand.Index(0));
+            Emit(CilOperation.CallVirtual, new CilOperand.MethodInstance(ObjectGetType));
+            Emit(CilOperation.LoadTypeToken, new CilOperand.TypeIdentity(type));
+            Emit(CilOperation.MaterializeType, new CilOperand.TypeIdentity(type));
+            Emit(CilOperation.CompareEqual, new CilOperand.None());
+            var toNext = Emit(CilOperation.BranchIfFalse, new CilOperand.BranchTarget(0));
+            Emit(CilOperation.LoadMethodToken, new CilOperand.MethodInstance(invoke));
+            var generic = invoke.DeclaringType.Shape == CliTypeShape.GenericInstantiation;
+            if (generic)
+            {
+                Emit(CilOperation.LoadTypeToken, new CilOperand.TypeIdentity(invoke.DeclaringType));
+            }
+            Emit(CilOperation.MaterializeMethod, new CilOperand.Index(generic ? 2 : 1));
+            Emit(CilOperation.LoadArgument, new CilOperand.Index(0));
+            Emit(CilOperation.LoadArgument, new CilOperand.Index(1));
+            Emit(CilOperation.Call, new CilOperand.MethodInstance(DynamicInvokeAny));
+            ends.Add(Emit(CilOperation.Branch, new CilOperand.BranchTarget(0)));
+            Patch(toNext);
+        }
+        Emit(CilOperation.LoadArgument, new CilOperand.Index(0));
+        Emit(CilOperation.CallVirtual, new CilOperand.MethodInstance(ObjectGetType));
+        Emit(CilOperation.Call, new CilOperand.MethodInstance(UnsupportedType));
+        Emit(CilOperation.Throw, new CilOperand.None());
+        foreach (var end in ends)
+        {
+            Patch(end);
+        }
+        Emit(CilOperation.Return, new CilOperand.None());
+        return original with
+        {
+            MaxStack = 3,
+            Locals = [],
+            LocalSignatureTypes = [],
+            ExceptionRegions = [],
+            PinnedLocals = [],
+            ArrayBoundsProof = null,
+            IntegerCheckProof = null,
+            Instructions = [.. instructions],
+        };
+
+        int Emit(CilOperation operation, CilOperand operand)
+        {
+            var offset = instructions.Count;
+            instructions.Add(new(offset, offset + 1, operation, operand));
+            return offset;
+        }
+
+        void Patch(int index) => instructions[index] = instructions[index] with
+        {
+            Operand = new CilOperand.BranchTarget(instructions.Count),
+        };
     }
 
     private bool Carries(CilMethodBody body, LoweredBody lowered) => !body.Instructions.Any(instruction =>
@@ -101,7 +192,7 @@ internal sealed class RuntimeDelegateDynamicInvokeReducer(
             {
                 continue;
             }
-            var fragment = Fragment(call, delegateTypes, nextLocal);
+            var fragment = Fragment(call, nextLocal);
             replacements.Add(instruction.Offset, fragment);
             answered.Add(instruction.SourceOffset);
             cases.Add($"{instruction.Offset}:{string.Join(",", delegateTypes.Select(type => type.Type.CanonicalName))}");
@@ -111,64 +202,9 @@ internal sealed class RuntimeDelegateDynamicInvokeReducer(
             answered.ToImmutable());
     }
 
-    // The fragment: the receiver's runtime type names one case, whose Invoke runs through DynamicInvokeAny; no case
-    // throws the PlatformNotSupportedException the call would have thrown.
-    private AttributeCilFragment Fragment(MethodInstanceModel call,
-        ImmutableArray<(CliTypeIdentity Type, MethodInstanceModel Invoke)> delegateTypes, int firstLocal)
-    {
-        var instructions = ImmutableArray.CreateBuilder<CilInstruction>();
-        var ends = ImmutableArray.CreateBuilder<int>();
-        var targetLocal = firstLocal;
-        var argumentsLocal = firstLocal + 1;
-        Emit(CilOperation.StoreLocal, new CilOperand.Index(argumentsLocal));
-        Emit(CilOperation.StoreLocal, new CilOperand.Index(targetLocal));
-        foreach (var (type, invoke) in delegateTypes)
-        {
-            Emit(CilOperation.LoadLocal, new CilOperand.Index(targetLocal));
-            Emit(CilOperation.CallVirtual, new CilOperand.MethodInstance(ObjectGetType));
-            Emit(CilOperation.LoadTypeToken, new CilOperand.TypeIdentity(type));
-            Emit(CilOperation.MaterializeType, new CilOperand.TypeIdentity(type));
-            Emit(CilOperation.CompareEqual, new CilOperand.None());
-            var toNext = Emit(CilOperation.BranchIfFalse, new CilOperand.BranchTarget(0));
-            // A method of a generic delegate type needs its instantiation's handle too, as
-            // GetMethodFromHandle(method, type) selects it.
-            Emit(CilOperation.LoadMethodToken, new CilOperand.MethodInstance(invoke));
-            var generic = invoke.DeclaringType.Shape == CliTypeShape.GenericInstantiation;
-            if (generic)
-            {
-                Emit(CilOperation.LoadTypeToken, new CilOperand.TypeIdentity(invoke.DeclaringType));
-            }
-            Emit(CilOperation.MaterializeMethod, new CilOperand.Index(generic ? 2 : 1));
-            Emit(CilOperation.LoadLocal, new CilOperand.Index(targetLocal));
-            Emit(CilOperation.LoadLocal, new CilOperand.Index(argumentsLocal));
-            Emit(CilOperation.Call, new CilOperand.MethodInstance(DynamicInvokeAny));
-            ends.Add(Emit(CilOperation.Branch, new CilOperand.BranchTarget(0)));
-            Patch(toNext);
-        }
-        Emit(CilOperation.LoadLocal, new CilOperand.Index(targetLocal));
-        Emit(CilOperation.CallVirtual, new CilOperand.MethodInstance(ObjectGetType));
-        Emit(CilOperation.Call, new CilOperand.MethodInstance(Unsupported));
-        Emit(CilOperation.Throw, new CilOperand.None());
-        foreach (var end in ends)
-        {
-            Patch(end);
-        }
-        Emit(CilOperation.Nop, new CilOperand.None());
-        return new(instructions.ToImmutable(),
-            [call.DeclaringType, call.Signature.ParameterSignatureTypes[0]], 2);
-
-        int Emit(CilOperation operation, CilOperand operand)
-        {
-            var offset = instructions.Count;
-            instructions.Add(new(offset, offset + 1, operation, operand));
-            return offset;
-        }
-
-        void Patch(int index) => instructions[index] = instructions[index] with
-        {
-            Operand = new CilOperand.BranchTarget(instructions.Count),
-        };
-    }
+    // Every call site calls the one shared dispatcher; the switch and the delegate type list live in its body.
+    private AttributeCilFragment Fragment(MethodInstanceModel call, int firstLocal) =>
+        new([new(0, 1, CilOperation.Call, new CilOperand.MethodInstance(DynamicInvokeDynamic))], [], 2);
 
     // Delegate.DynamicInvoke, and its implementation the inliner may leave in its place (DynamicInvoke's body only
     // forwards to it), both take the object[] and answer object?.
@@ -190,6 +226,18 @@ internal sealed class RuntimeDelegateDynamicInvokeReducer(
         Metadata("System.Runtime.CompilerServices.DelegateMetadata").Methods.Select(_methods.GetMethod)
             .Single(method => method.Name == "UnknownDelegateType" && method.IsStatic &&
                 method.Signature.ParameterTypes.Length == 1),
+        0);
+
+    private MethodInstanceModel DynamicInvokeDynamic => _dynamicInvokeDynamic ??= Resolve(
+        Metadata("System.Runtime.CompilerServices.DelegateMetadata").Methods.Select(_methods.GetMethod)
+            .Single(method => method.Name == "DynamicInvokeDynamic" && method.IsStatic &&
+                method.Signature.ParameterSignatureTypes.Length == 2),
+        0);
+
+    private MethodInstanceModel UnsupportedType => _unsupportedType ??= Resolve(
+        Metadata("System.Runtime.CompilerServices.DelegateMetadata").Methods.Select(_methods.GetMethod)
+            .Single(method => method.Name == "UnknownDelegateType" && method.IsStatic &&
+                method.Signature.ParameterSignatureTypes.Length == 1),
         0);
 
     private MethodInstanceModel DynamicInvokeAny => _dynamicInvokeAny ??= Resolve(

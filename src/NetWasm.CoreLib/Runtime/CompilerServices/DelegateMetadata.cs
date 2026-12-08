@@ -35,6 +35,14 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern RuntimeMethodHandle InvokeMethodHandle<TDelegate>();
 
+        // Delegate.DynamicInvoke on a delegate whose type is known only at run time. The compiler writes this body
+        // once per program: it compares the delegate's runtime type with the program's supported delegate types and
+        // calls DynamicInvokeAny with the matching Invoke. Every DynamicInvoke call site calls this shared helper,
+        // instead of carrying its own copy of the switch.
+        internal static object? DynamicInvokeDynamic(Delegate target, object?[]? args) =>
+            throw new InvalidOperationException(
+                "The NetWasm compiler did not lower the dynamic delegate dispatcher.");
+
         // What InvokeMethodHandle becomes for a type argument that is not a concrete delegate type.
         internal static RuntimeMethodHandle ThrowNotDelegate() =>
             throw new ArgumentException("The type must be a concrete delegate type.");
